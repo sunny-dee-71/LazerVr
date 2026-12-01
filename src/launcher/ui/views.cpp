@@ -558,6 +558,7 @@ void App::draw_sidebar() {
   // i18n: Sidebar pages.
   const Nav nav[] = {{tr("Library"), icons::library, 0},
                      {tr("Downloads"), icons::download, 1},
+                     {tr("Download from vrSrc"), icons::globe, 6},
                      {tr("Import"), icons::package, 4},
                      {tr("Controls"), icons::game, 5},
                      {tr("Settings"), icons::settings, 2}};
