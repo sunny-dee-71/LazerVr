@@ -4,6 +4,7 @@
 #include "launcher/assets/texture_cache.h"
 #include "launcher/core.h"
 #include "launcher/drives.h"
+#include "launcher/rclone_setup.h"
 #include "launcher/updater.h"
 #include "launcher/ui/chrome.h"
 #include <imgui.h>
@@ -46,6 +47,7 @@ private:
   SDL_Renderer *renderer_ = nullptr;
   uint32_t wake_event_ = 0;
   std::unique_ptr<TextureCache> textures_;
+  RcloneSetup rclone_setup_;
   std::set<std::string> addons_expanded_;      // games showing unowned add-ons
   bool advanced_confirmed_ = false;            // the troubleshooting dialog is past its warning
   std::optional<std::string> remove_account_;  // pending removal confirmation

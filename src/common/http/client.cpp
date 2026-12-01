@@ -211,7 +211,8 @@ void check(CURLcode code, std::stop_token stop) {
         "Network transfer failed ({}). Check your connection and retry.", curl_easy_strerror(code)));
 }
 std::string redirect(std::string_view from, const Response &r,
-                     bool (*allowed)(std::string_view) = allowed_delivery) {
+                     bool (*allowed)(std::string_view) = allowed_delivery,
+                     const char *outside = nullptr) {
   auto i = r.headers.find("location");
   if (i == r.headers.end())
     throw std::runtime_error("File redirect is missing its destination.");
@@ -224,8 +225,11 @@ std::string redirect(std::string_view from, const Response &r,
   std::string result = text ? text : "";
   curl_free(text);
   if (!allowed(result))
-    throw std::runtime_error(allowed == allowed_delivery ? "File redirect is outside Meta delivery domains."
-                                                         : "Update redirect is outside Lazer's GitHub releases.");
+    throw std::runtime_error(
+        outside ? outside
+                : allowed == allowed_delivery
+                      ? "File redirect is outside Meta delivery domains."
+                      : "Update redirect is outside Lazer's GitHub releases.");
   // A credential in a Location must obey the same host restriction as the
   // initial request.
   for (auto &[key, value] : query(parse_url(result).query))
@@ -387,6 +391,36 @@ bool allowed_release(std::string_view url) {
         (!u.port.empty() && u.port != "443"))
       return false;
     return u.host == "github.com" || domain(u.host, "githubusercontent.com");
+  } catch (...) {
+  }
+  return false;
+}
+bool allowed_rclone_release_url(std::string_view url) {
+  try {
+    auto u = parse_url(url);
+    if (u.scheme != "https" || !u.user.empty() || !u.password.empty() ||
+        (!u.port.empty() && u.port != "443"))
+      return false;
+    if (u.host == "release-assets.githubusercontent.com")
+      return u.path.starts_with("/github-production-release-asset/") &&
+             !u.query.empty();
+    if (u.host != "github.com" || !u.query.empty())
+      return false;
+    constexpr std::string_view prefix = "/rclone/rclone/releases/download/";
+    if (!std::string_view(u.path).starts_with(prefix))
+      return false;
+    auto remainder = std::string_view(u.path).substr(prefix.size());
+    const auto slash = remainder.find('/');
+    if (slash == remainder.npos)
+      return false;
+    const auto tag = remainder.substr(0, slash);
+    static const std::regex tag_pattern(R"(v[0-9]+\.[0-9]+\.[0-9]+)");
+    if (!std::regex_match(tag.begin(), tag.end(), tag_pattern))
+      return false;
+    const auto name = remainder.substr(slash + 1);
+    const auto base = "rclone-" + std::string(tag) + "-";
+    return name == base + "windows-amd64.zip" ||
+           name == base + "linux-amd64.zip";
   } catch (...) {
   }
   return false;
@@ -571,6 +605,29 @@ void download_release(std::string url, const fs::path &dest, uint64_t expected,
   fetch_file(std::move(url), dest, expected, stop, progress, allowed_release,
              "Update URL is outside Lazer's GitHub releases.");
 }
+void download_rclone_release(std::string url, const fs::path &dest,
+                             uint64_t expected, std::stop_token stop,
+                             const Progress &progress) {
+  fetch_file(std::move(url), dest, expected, stop, progress,
+             allowed_rclone_release_url,
+             "Download URL is outside the official rclone release.");
+}
+Response get_latest_rclone_release(std::stop_token stop) {
+  return memory("https://api.github.com/repos/rclone/rclone/releases/latest",
+                nullptr, 4 * 1024 * 1024, stop,
+                {{"Accept", "application/vnd.github+json"}});
+}
+std::string get_rclone_license(std::string_view tag, std::stop_token stop) {
+  static const std::regex tag_pattern(R"(v[0-9]+\.[0-9]+\.[0-9]+)");
+  if (!std::regex_match(tag.begin(), tag.end(), tag_pattern))
+    throw std::runtime_error("Invalid rclone release tag.");
+  const auto url = "https://raw.githubusercontent.com/rclone/rclone/" +
+                   std::string(tag) + "/COPYING";
+  auto response = memory(url, nullptr, 64 * 1024, stop);
+  if (response.status != 200 || response.body.empty())
+    throw std::runtime_error("Could not fetch the rclone license.");
+  return response.body;
+}
 std::string get_release_text(std::string url, std::stop_token stop) {
   for (int i = 0; i < 8; ++i) {
     if (!allowed_release(url))
@@ -679,7 +736,8 @@ void fetch_file(std::string url, const fs::path &dest, uint64_t expected, std::s
       throw std::runtime_error(sink.error);
     check(code, stop);
     if (redirected(r.status)) {
-      url = redirect(url, r, allowed);
+      url = redirect(url, r, allowed,
+                     allowed == allowed_rclone_release_url ? outside : nullptr);
       continue;
     }
     if (!sink.opened || !sink.done || (sink.total && sink.done != sink.total) ||

@@ -406,6 +406,7 @@ void App::draw() {
   draw_remove_account();
   draw_install_ask();
   draw_import_ask();
+  rclone_setup_.draw();
   ImGui::EndChild();
   ImGui::End();
   draw_toast();

@@ -16,6 +16,7 @@ add_executable(venture_tests
   debug_report_test.cpp
   environment_test.cpp
   log_test.cpp
+  rclone_test.cpp
   dlc_test.cpp
   import_test.cpp
   accounts_test.cpp

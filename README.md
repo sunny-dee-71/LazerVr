@@ -39,6 +39,13 @@ No virtual machine. Free and open source.
 3. Pick a game in your library and choose **Install**.
 4. Start your headset's runtime, then choose **Play**.
 
+On the first normal launch, Lazer downloads the latest stable x64 rclone release
+for Windows or Linux, verifies its SHA-256 digest, and installs it under
+`RCLONE` in Lazer's per-user app-data folder. This requires an internet
+connection and does not install anything system-wide. You can continue using
+Lazer while setup runs; if it fails, Lazer reports the error and retries the
+next time it starts online.
+
 ### Games from somewhere else
 
 The **Import** page adds games that aren't in your Meta library:

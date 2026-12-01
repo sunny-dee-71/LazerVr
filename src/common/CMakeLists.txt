@@ -6,6 +6,7 @@ add_library(venture_common STATIC
   paths.cpp
   saves_migration.cpp
   process.cpp
+  rclone.cpp
   steam.cpp
   steam_library.cpp
   steam_art.cpp

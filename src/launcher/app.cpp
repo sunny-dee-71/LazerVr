@@ -139,6 +139,8 @@ App::App(Options options) : Core(std::move(options)) {
   textures_ =
       std::make_unique<TextureCache>(renderer_, data_, [this] { wake(); });
   start();
+  rclone_setup_.start(options_.interactive() && !options_.offline,
+                      [this] { wake(); });
   if (options_.smoke_install.empty() && !options_.launch_requested)
     SDL_ShowWindow(window_);
   if (options_.smoke_view == "downloads")
@@ -208,6 +210,7 @@ App::App(Options options) : Core(std::move(options)) {
     scan_local(options_.smoke_import);
 }
 App::~App() {
+  rclone_setup_.stop();
   shutdown();
   textures_.reset();
   for (auto &[pixels, texture] : logos_)
