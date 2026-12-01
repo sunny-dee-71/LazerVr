@@ -158,7 +158,7 @@ Handle handle(std::string_view url, std::stop_token *stop) {
   curl_easy_setopt(h.get(), CURLOPT_LOW_SPEED_LIMIT, 1L);
   curl_easy_setopt(h.get(), CURLOPT_LOW_SPEED_TIME, 60L);
   curl_easy_setopt(h.get(), CURLOPT_NOSIGNAL, 1L);
-  curl_easy_setopt(h.get(), CURLOPT_USERAGENT, "Venture/0.3 native");
+  curl_easy_setopt(h.get(), CURLOPT_USERAGENT, "Lazer/0.3 native");
   curl_easy_setopt(h.get(), CURLOPT_NOPROGRESS, 0L);
   curl_easy_setopt(
       h.get(), CURLOPT_XFERINFOFUNCTION,
@@ -225,7 +225,7 @@ std::string redirect(std::string_view from, const Response &r,
   curl_free(text);
   if (!allowed(result))
     throw std::runtime_error(allowed == allowed_delivery ? "File redirect is outside Meta delivery domains."
-                                                         : "Update redirect is outside Venture's GitHub releases.");
+                                                         : "Update redirect is outside Lazer's GitHub releases.");
   // A credential in a Location must obey the same host restriction as the
   // initial request.
   for (auto &[key, value] : query(parse_url(result).query))
@@ -442,7 +442,7 @@ Response get_meta(std::string_view url, const Fields &headers,
   return memory(url, nullptr, 4 * 1024 * 1024, stop, headers);
 }
 Response get_latest_release(std::stop_token stop) {
-  return memory("https://api.github.com/repos/Villagers654/Venture/releases/latest", nullptr, 1024 * 1024, stop,
+  return memory("https://api.github.com/repos/sunny-dee-71/LazerVr/releases/latest", nullptr, 1024 * 1024, stop,
                 {{"Accept", "application/vnd.github+json"}});
 }
 Response get_oculusdb_package(std::string_view package, std::stop_token stop) {
@@ -569,12 +569,12 @@ void download(std::string url, const fs::path &dest, uint64_t expected,
 void download_release(std::string url, const fs::path &dest, uint64_t expected,
                       std::stop_token stop, const Progress &progress) {
   fetch_file(std::move(url), dest, expected, stop, progress, allowed_release,
-             "Update URL is outside Venture's GitHub releases.");
+             "Update URL is outside Lazer's GitHub releases.");
 }
 std::string get_release_text(std::string url, std::stop_token stop) {
   for (int i = 0; i < 8; ++i) {
     if (!allowed_release(url))
-      throw std::runtime_error("Update URL is outside Venture's GitHub releases.");
+      throw std::runtime_error("Update URL is outside Lazer's GitHub releases.");
     auto r = memory(url, nullptr, 1024 * 1024, stop);
     if (redirected(r.status)) {
       url = redirect(url, r, allowed_release);

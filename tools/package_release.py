@@ -102,8 +102,9 @@ def scan(layout, forbidden, users=(), hosts=(), third_party=THIRD_PARTY):
                 escaped = re.escape(variant.lower().encode())
                 own.append(rb"(?<![a-z0-9._~-])" + escaped + rb"(?![a-z0-9._~-])")
     token = lambda value, inner: rb"(?<![a-z0-9])" + inner(re.escape(value.lower().encode())) + rb"(?![a-z0-9])"
+    user_token = lambda value, inner: rb"(?<![a-z0-9._~-])" + inner(re.escape(value.lower().encode())) + rb"(?![a-z0-9._~-])"
     own += [token(value, lambda v: v) for value in sorted(set(hosts)) if value]
-    own += [token(value, lambda v: rb"(?:(?<=[/\\@])" + v + rb"|" + v + rb"(?=[/\\@]))")
+    own += [user_token(value, lambda v: rb"(?:(?<=[/\\@])" + v + rb"|" + v + rb"(?=[/\\@]))")
             for value in sorted(set(users)) if value]
     drive = rb"(?<![a-z0-9])[a-z]:[/\\](?![/\\])"
     generic = [drive + rb"(?:users|build|agent|workspace)[/\\]",
@@ -338,7 +339,7 @@ def package(build, output, angle, strip, readobj):
     bin_dir = build / "bin"
     windows = os.name == "nt"
     suffix = ".exe" if windows else ""
-    names = ["venture" + suffix, "venture-runtime" + suffix, "venture-framework.jar",
+    names = ["lazer" + suffix, "venture-runtime" + suffix, "venture-framework.jar",
              "venture-java-bridge.jar"]
     names += ["WebView2Loader.dll", "libEGL.dll", "libGLESv2.dll"] if windows else ["libEGL.so", "libGLESv2.so"]
     names += ["avutil-60.dll", "avcodec-62.dll", "avformat-62.dll", "swscale-9.dll"] if windows else [
@@ -398,7 +399,7 @@ def package(build, output, angle, strip, readobj):
             path.unlink()
     # Native binaries are copied, then stripped; the build retains its symbols.
     for path in sorted(output.rglob("*")):
-        if path.is_file() and (path.suffix in (".dll", ".exe") or (not windows and (".so" in path.name or path.name in ("venture", "venture-runtime", "java")))):
+        if path.is_file() and (path.suffix in (".dll", ".exe") or (not windows and (".so" in path.name or path.name in ("lazer", "venture-runtime", "java")))):
             subprocess.run([str(strip), "--strip-all", str(path)], check=True)
             if windows:
                 remap_pe_source_names(path)
@@ -454,7 +455,7 @@ def main():
     parser.add_argument("--strip", type=Path, required=True)
     parser.add_argument("--readobj", type=Path)
     args = parser.parse_args()
-    output = args.output or ROOT / "dist" / ("Venture-win64" if os.name == "nt" else "Venture-linux64")
+    output = args.output or ROOT / "dist" / ("Lazer-win64" if os.name == "nt" else "Lazer-linux64")
     package(args.build.resolve(), output.resolve(), args.angle.resolve(), args.strip, args.readobj)
 
 

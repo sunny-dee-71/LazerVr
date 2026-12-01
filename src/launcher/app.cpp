@@ -92,7 +92,7 @@ App::App(Options options) : Core(std::move(options)) {
   if (!SDL_Init(SDL_INIT_VIDEO))
     throw std::runtime_error(std::string(video_unavailable_message()) + " (" + SDL_GetError() + ")");
   window_ = SDL_CreateWindow(
-      "Venture", 1380, 880,
+      "Lazer", 1380, 880,
       SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY | SDL_WINDOW_HIDDEN |
           (client_side_decorations() ? SDL_WINDOW_BORDERLESS : 0));
   if (!window_)
@@ -182,7 +182,7 @@ App::App(Options options) : Core(std::move(options)) {
   if (options_.smoke_view.starts_with("controls"))
     page_ = 5;
   // The manual sign-in steps, with an example link (nothing is sent to Meta).
-  // manual-sign-in-paste: where Venture cannot open oculus:// links.
+  // manual-sign-in-paste: where Lazer cannot open oculus:// links.
   if (options_.smoke_view == "manual-sign-in" || options_.smoke_view == "manual-sign-in-paste") {
     page_ = 3;
     signing_in_ = auth_manual_ = true;
@@ -197,11 +197,11 @@ App::App(Options options) : Core(std::move(options)) {
     report_ = SharedReport{{}, "https://dpaste.com/EXAMPLE00", {}};
   // The update dialog an installed copy shows (nothing downloads until Update now).
   if (options_.smoke_view == "update") {
-    const std::string release = "https://github.com/Villagers654/Venture/releases/";
+    const std::string release = "https://github.com/sunny-dee-71/LazerVr/releases/";
     update_checked_ = true;
     update_ = Update{"0.1.1", release + "tag/v0.1.1"};
     update_->method = update::Method::installer;
-    update_->file = update::Asset{"Venture-windows64-setup.exe", release + "download/v0.1.1/Venture-windows64-setup.exe"};
+    update_->file = update::Asset{"Lazer-windows64-setup.exe", release + "download/v0.1.1/Lazer-windows64-setup.exe"};
     update_->sums = update::Asset{"SHA256SUMS", release + "download/v0.1.1/SHA256SUMS"};
   }
   if (!options_.smoke_import.empty())
@@ -775,8 +775,8 @@ int run(Options options) {
     log::error("launcher", "Launcher initialization failed. See system "
                            "graphics configuration and folder permissions.");
     if (!direct) SDL_ShowSimpleMessageBox(
-        SDL_MESSAGEBOX_ERROR, "Venture",
-        "Venture could not start. Check graphics drivers and access to the "
+        SDL_MESSAGEBOX_ERROR, "Lazer",
+        "Lazer could not start. Check graphics drivers and access to the "
         "application data folder.",
         nullptr);
     return 1;

@@ -21,7 +21,7 @@ packaging = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(packaging)
 
 FILES = {
-    "venture.exe": b"MZ launcher",
+    "lazer.exe": b"MZ launcher",
     "venture-runtime.exe": b"MZ runtime",
     "avcodec-62.dll": b"MZ codec",
     "LICENSE": b"MIT\n",
@@ -51,23 +51,23 @@ def expect_error(function, text):
 
 with tempfile.TemporaryDirectory(prefix="windows-installer-test-") as temporary:
     work = Path(temporary)
-    layout = work / "Venture-win64"
+    layout = work / "Lazer-win64"
     make_layout(layout)
     names = packaging.load_layout(layout)
     assert names == sorted(FILES) + ["release-files.json"], names
 
-    # The zip extracts to Venture/ with exactly the layout's bytes.
+    # The zip extracts to Lazer/ with exactly the layout's bytes.
     output = work / "out"
     packaging.main(["--layout", str(layout), "--output-dir", str(output), "--no-installer"])
-    with zipfile.ZipFile(output / "Venture-windows64.zip") as archive:
+    with zipfile.ZipFile(output / "Lazer-windows64.zip") as archive:
         assert archive.testzip() is None
         entries = {info.filename: archive.read(info) for info in archive.infolist()}
-    assert set(entries) == {"Venture/" + n for n in names}, sorted(entries)
+    assert set(entries) == {"Lazer/" + n for n in names}, sorted(entries)
     for name, data in FILES.items():
-        assert entries["Venture/" + name] == data, name
-    first = (output / "Venture-windows64.zip").read_bytes()
+        assert entries["Lazer/" + name] == data, name
+    first = (output / "Lazer-windows64.zip").read_bytes()
     packaging.main(["--layout", str(layout), "--output-dir", str(output), "--no-installer"])
-    assert (output / "Venture-windows64.zip").read_bytes() == first, "zip is not reproducible"
+    assert (output / "Lazer-windows64.zip").read_bytes() == first, "zip is not reproducible"
 
     # NSIS lists: every file is installed and removed; directories are removed
     # deepest first and never recursively; $ is escaped for NSIS.
@@ -93,7 +93,7 @@ with tempfile.TemporaryDirectory(prefix="windows-installer-test-") as temporary:
     (layout / "LICENSE").write_bytes(FILES["LICENSE"])
     try:
         with contextlib.redirect_stderr(io.StringIO()):
-            packaging.main(["--layout", str(layout), "--name", "Venture-win64", "--no-installer"])
+            packaging.main(["--layout", str(layout), "--name", "Lazer-win64", "--no-installer"])
     except SystemExit as exit:
         assert exit.code == 2
     else:
@@ -105,7 +105,7 @@ with tempfile.TemporaryDirectory(prefix="windows-installer-test-") as temporary:
     else:
         packaging.main(["--layout", str(layout), "--output-dir", str(output), "--no-zip",
                         "--makensis", str(makensis), "--version", "1.2.3"])
-        setup = (output / "Venture-windows64-setup.exe").read_bytes()
+        setup = (output / "Lazer-windows64-setup.exe").read_bytes()
         assert setup[:2] == b"MZ" and b"Nullsoft" in setup, "not an NSIS installer"
         pe = int.from_bytes(setup[0x3c:0x40], "little")
         # NSIS ships only x86 stubs; the script itself refuses 32-bit Windows.

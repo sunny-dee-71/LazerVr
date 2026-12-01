@@ -353,7 +353,7 @@ void App::draw() {
   ImGui::SetNextWindowPos(vp->WorkPos);
   ImGui::SetNextWindowSize(vp->WorkSize);
   ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, {0, 0});
-  ImGui::Begin("Venture shell", nullptr,
+  ImGui::Begin("Lazer shell", nullptr,
                ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings |
                    ImGuiWindowFlags_NoBringToFrontOnFocus | ImGuiWindowFlags_NoScrollWithMouse);
   ImGui::PopStyleVar();
@@ -529,7 +529,7 @@ void App::draw_sidebar() {
   ImDrawList* dl = ImGui::GetWindowDrawList();
   float win_h = ImGui::GetWindowHeight();
 
-  // Brand: the Venture logo and wordmark, on the page header's center line.
+  // Brand: the Lazer logo and wordmark, on the page header's center line.
   {
     ImVec2 row = ImGui::GetCursorScreenPos();
     float m = std::round(s(52));
@@ -537,7 +537,7 @@ void App::draw_sidebar() {
     if (SDL_Texture* mark = logo(int(m)))
       draw_image(dl, ImTextureID(reinterpret_cast<uintptr_t>(mark)), p, {p.x + m, p.y + m});
     draw_text(dl, fonts().semibold, 22, {std::round(p.x + m + s(14)), text_y(fonts().semibold, 22, row.y, s(kHeaderHeight))},
-              color::text, "Venture");
+              color::text, "Lazer");
     ImGui::Dummy({0, s(kHeaderHeight)});
   }
   gap(kAfterHeader + 4);
@@ -1870,7 +1870,7 @@ void App::draw_settings() {
     int choice = int(std::ranges::find(percents, settings_.interface_size) - std::begin(percents));
     if (choice == 4) choice = 0;
     float dw = s(180);
-    setting_row(tr("Interface size"), "Makes text and everything else in Venture larger.", dw, s(38), [&] {
+    setting_row(tr("Interface size"), "Makes text and everything else in Lazer larger.", dw, s(38), [&] {
       if (dropdown("interface-size", "", sizes, 4, &choice, dw))
         action([this, size = percents[choice]] {
           settings_.interface_size = size;
@@ -1988,7 +1988,7 @@ void App::draw_settings() {
           save_settings();
         });
     }, [&] {
-      if (icon_button("passthrough-help", icons::info, "Mixed reality setups (opens the Venture wiki)", kHelpIcon))
+      if (icon_button("passthrough-help", icons::info, "Mixed reality setups (opens the upstream wiki)", kHelpIcon))
         action([] { open_url("https://github.com/Villagers654/Venture/wiki/Mixed-Reality"); });
     });
     if (settings_.passthrough && settings_.color_key) {
@@ -2106,13 +2106,13 @@ void App::draw_settings() {
   }
   divider();
   setting_row("Keep translated code",
-              "Saves the game code Venture translates, so later launches start sooner and load new areas without "
+              "Saves the game code Lazer translates, so later launches start sooner and load new areas without "
               "stutter. Uses up to about 1 GB of disk per game.",
               s(44), s(24), [&] {
     if (toggle("translated-code", &settings_.keep_translated_code)) action([&] { save_settings(); });
   });
   divider();
-  setting_row("Check for updates", "Venture tells you when a new version is out.", s(44), s(24), [&] {
+  setting_row("Check for updates", "Lazer tells you when a new version is out.", s(44), s(24), [&] {
     if (toggle("updates", &settings_.check_updates)) action([&] { save_settings(); });
   });
   ImGui::Dummy({0, 0});  // the last row keeps its bottom padding
@@ -2160,7 +2160,7 @@ void App::draw_settings() {
     if (SDL_Texture* mark = logo(int(m)))
       draw_image(adl, ImTextureID(reinterpret_cast<uintptr_t>(mark)), p, {p.x + m, p.y + m});
     float tx = std::round(p.x + m + s(16)), cy = p.y + m * 0.5f;
-    draw_text(adl, fonts().semibold, kBody, {tx, text_y(fonts().semibold, kBody, cy - s(10))}, color::text, "Venture");
+    draw_text(adl, fonts().semibold, kBody, {tx, text_y(fonts().semibold, kBody, cy - s(10))}, color::text, "Lazer");
     draw_text(adl, fonts().regular, kSmall, {tx, text_y(fonts().regular, kSmall, cy + s(10))}, color::text2,
               "Version " VENTURE_VERSION);
     float bw = row_button_w("Join our Discord", icons::people);
@@ -2566,7 +2566,7 @@ void App::draw_game_advanced(const std::string& id, float width) {
     if (!advanced_confirmed_) {
       // i18n: Warning before a game's troubleshooting switches are shown.
       dialog_text(tr("Troubleshooting settings"),
-                  tr("These change how Venture runs this game. A wrong choice can make it look broken or crash. "
+                  tr("These change how Lazer runs this game. A wrong choice can make it look broken or crash. "
                      "Change them only when asked to in a bug report."));
       // Cancel is the default (the main button, last), and Enter and Escape choose it.
       int clicked = dialog_footer({{tr("Show them")}, {tr("Cancel"), Tone::primary}});
@@ -2722,7 +2722,7 @@ void App::manual_sign_in() {
   const float w = ImGui::GetContentRegionAvail().x;
   const bool paste = link_handler_ != 1 || auth_paste_open_;
   text(sf, kSmall, color::text, paste ? "1. Open this link in any browser and sign in to Meta."
-                                      : "Open this link in any browser and sign in to Meta. When it asks, let it open Venture.");
+                                      : "Open this link in any browser and sign in to Meta. When it asks, let it open Lazer.");
   gap(8);
   const float copy_w = button_width("Copy link"), open_w = button_width("Open");
   ImVec2 p = ImGui::GetCursorScreenPos();
@@ -2811,7 +2811,7 @@ void App::draw_account() {
         if (usable && !a.primary && accounts_.size() > 1 && menu_item("Open at startup", icons::star))
           action([&, key = a.key] { mark_primary(key); });
         if (a.signed_in && menu_item("Sign out", icons::signout)) action([&, key = a.key] { sign_out_account(key); });
-        if (menu_item("Remove from Venture", icons::trash, true)) {
+        if (menu_item("Remove from Lazer", icons::trash, true)) {
           remove_account_ = a.key;
           remove_saves_ = false;
         }
@@ -2909,7 +2909,7 @@ void App::draw_remove_account() {
   if (begin_dialog("Remove account?", 460)) {
     const AccountView* a = remove_account_ ? account(*remove_account_) : nullptr;
     dialog_text("Remove " + (a ? account_name(*a) : std::string("this account")) + "?",
-                "Venture forgets its sign-in. Installed games stay, and you can add the account again any time.");
+                "Lazer forgets its sign-in. Installed games stay, and you can add the account again any time.");
     gap(10);
     divider();
     setting_row("Also delete its saves", "Saves can't be recovered once deleted.", s(44), s(24),
@@ -3195,7 +3195,7 @@ void App::draw_import() {
       save_game_ = games[index].id;
       const bool running = running_.contains(save_game_) && running_[save_game_].process.active();
       ImGui::SetCursorPos({row.x + inner - fw - hw - tw - s(20), row.y});
-      constexpr auto replaces = "Replaces the game's saves in Venture; the current ones are kept in a backup.";
+      constexpr auto replaces = "Replaces the game's saves in Lazer; the current ones are kept in a backup.";
       if (button("From a folder##saves-page", icons::folder, Tone::secondary, {fw, s(kControlH)}, !running))
         choose_save_folder(save_game_);
       if (ImGui::IsItemHovered())
@@ -3590,7 +3590,7 @@ void App::draw_flatpak_steamvr() {
     // i18n: Shown at start in the Linux Flatpak when SteamVR is the active OpenXR runtime.
     dialog_text(tr("SteamVR does not work with the Flatpak"),
                 tr("SteamVR is your OpenXR runtime, and the Flatpak sandbox cannot reach SteamVR, so games will not "
-                   "start. Use the Venture AppImage, tarball or your distribution's package with SteamVR, or use "
+                   "start. Use the Lazer AppImage, tarball or your distribution's package with SteamVR, or use "
                    "WiVRn or Monado with the Flatpak."));
     int clicked = dialog_footer({{tr("OK"), Tone::primary}});
     if (clicked < 0 && (ImGui::IsKeyPressed(ImGuiKey_Enter) || ImGui::IsKeyPressed(ImGuiKey_KeypadEnter) ||
@@ -3629,7 +3629,7 @@ void App::draw_save_export() {
     const meta::Game* g = game(save_export_target_);
     dialog_text(g ? trf("Send the saves of {0} to the headset?", g->name)
                   : std::string(tr("Send this game's saves to the headset?")),
-                tr("This closes the game on the headset and replaces its saves with Venture's copy. "
+                tr("This closes the game on the headset and replaces its saves with Lazer's copy. "
                    "The headset's current saves are backed up on this computer first."));
     const int clicked = dialog_footer({{tr("Cancel")}, {tr("Send to headset"), Tone::primary, true, icons::save}});
     if (clicked == 1) action([id = save_export_target_, this] { export_saves_later(id); });
@@ -3773,9 +3773,9 @@ void App::check_update() {
     return [this, tag, url, release] {
       const std::string version = tag.starts_with('v') ? tag.substr(1) : tag;
       if (!newer_version(tag, VENTURE_VERSION) || version == settings_.dismissed_update ||
-          !url.starts_with("https://github.com/Villagers654/Venture/releases/"))
+          !url.starts_with("https://github.com/sunny-dee-71/LazerVr/releases/"))
         return;
-      log::info("launcher", "Venture {} is available", version);
+      log::info("launcher", "Lazer {} is available", version);
       update_ = Update{version, url};
       update_->method = update::method();
       update_->file = update::pick(release, update_->method);
@@ -3850,10 +3850,10 @@ void App::draw_update() {
       detail += total ? std::format("Downloading the update: {}%", done * 100 / total)
                       : std::string("Downloading the update\xE2\x80\xA6");
     } else if (update_->method == update::Method::installer)
-      detail += "Venture closes to install it. Your games and saves stay.";
+      detail += "Lazer closes to install it. Your games and saves stay.";
     else
-      detail += "Venture replaces this AppImage and restarts. Your games and saves stay.";
-    dialog_text(std::format("Venture {} is available", version), detail);
+      detail += "Lazer replaces this AppImage and restarts. Your games and saves stay.";
+    dialog_text(std::format("Lazer {} is available", version), detail);
     if (update_ && !update_->error.empty()) {
       gap(8);
       ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + g_dialog_w);

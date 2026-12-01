@@ -1527,7 +1527,7 @@ static std::shared_ptr<FileLock> save_lock(const fs::path &data, const std::stri
     return std::make_shared<FileLock>(data / "locks" / ("game-" + package + ".lock"), false);
   } catch (...) {
     throw std::runtime_error("This game's saves are in use: another save import or export is still running, "
-                             "or the game is open in another Venture window.");
+                             "or the game is open in another Lazer window.");
   }
 }
 Core::SaveImport Core::import_saves(std::string_view app_id, const fs::path &folder, std::string serial) {
@@ -1771,7 +1771,7 @@ void Core::launch_game(std::string_view id, std::string_view requested,
         data_ / "locks" / ("game-" + install.plan.package + ".lock"), false);
   } catch (...) {
     launch_pending_.erase(game_id);
-    throw std::runtime_error("This game is already running in another Venture launcher.");
+    throw std::runtime_error("This game is already running in another Lazer launcher.");
   }
   const auto app_id = game_id;
   // The runtime's account for saves and platform calls; "local" is none.
