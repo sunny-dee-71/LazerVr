@@ -1,0 +1,56 @@
+#include "common/digest.h"
+#include "launcher/vr_source.h"
+#include <doctest/doctest.h>
+#include <chrono>
+#include <filesystem>
+
+TEST_CASE("vrSrc catalog sorts by downloads and skips invalid packages") {
+  constexpr std::string_view input =
+      "Game Name;Release Name;Package Name;Version Code;Last Updated;Size "
+      "(MB);Downloads;Rating;Rating Count\n"
+      "Less popular;Release B;com.example.less;1;2026-01-01;10;12.5;4.0;2\n"
+      "Most popular;Release A;com.example.more;2;2026-01-01;10;99.25;4.5;8\n"
+      "Invalid;Release C;../outside;3;2026-01-01;10;1000;5;1\n";
+
+  const auto games = venture::launcher::vr_source::parse_catalog(input);
+  REQUIRE(games.size() == 2);
+  CHECK(games[0].name == "Most popular");
+  CHECK(games[0].downloads == doctest::Approx(99.25));
+  CHECK(games[1].name == "Less popular");
+  CHECK(games[0].hash.size() == 32);
+}
+
+TEST_CASE("MD5 matches the legacy vrSrc identifier digest") {
+  CHECK(venture::digest::md5("abc") ==
+        "900150983cd24fb0d6963f7d28e17f72");
+}
+
+TEST_CASE("vrSrc archive password is stored and cleared through SecretStore") {
+  namespace fs = std::filesystem;
+  const auto data = fs::temp_directory_path() /
+                    ("venture-vrsrc-secret-" +
+                     std::to_string(std::chrono::steady_clock::now()
+                                        .time_since_epoch()
+                                        .count()));
+  struct Cleanup {
+    fs::path path;
+    ~Cleanup() {
+      try {
+      venture::launcher::vr_source::save_password_b64(path, {});
+      } catch (...) {
+      }
+      std::error_code ec;
+      fs::remove_all(path, ec);
+    }
+  } cleanup{data};
+
+  venture::launcher::vr_source::save_password_b64(data, "dGVzdC1hcmNoaXZlLXBhc3N3b3Jk");
+  CHECK(venture::launcher::vr_source::load_password_b64(data) ==
+        "dGVzdC1hcmNoaXZlLXBhc3N3b3Jk");
+  CHECK(venture::launcher::vr_source::decode_password_b64(
+            venture::launcher::vr_source::load_password_b64(data)) ==
+        "test-archive-password");
+  CHECK_THROWS(venture::launcher::vr_source::decode_password_b64("invalid"));
+  venture::launcher::vr_source::save_password_b64(data, {});
+  CHECK(venture::launcher::vr_source::load_password_b64(data).empty());
+}

@@ -52,7 +52,9 @@ if(TARGET venture_i18n)
 endif()
 if(VENTURE_BUILD_LAUNCHER)
   # Store links of imported APKs, with the shipped package -> app id pairs.
-  target_sources(venture_tests PRIVATE store_link_test.cpp ${PROJECT_SOURCE_DIR}/src/launcher/store_link.cpp)
+  target_sources(venture_tests PRIVATE store_link_test.cpp vr_source_test.cpp
+    ${PROJECT_SOURCE_DIR}/src/launcher/store_link.cpp
+    ${PROJECT_SOURCE_DIR}/src/launcher/vr_source.cpp)
   target_include_directories(venture_tests PRIVATE ${PROJECT_BINARY_DIR}/src/launcher/generated)
   target_compile_definitions(venture_tests PRIVATE VENTURE_TEST_STEAM_ART)
   foreach(format png webp)

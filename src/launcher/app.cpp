@@ -1,6 +1,8 @@
 #include "launcher/exit_report.h"
 #include "launcher/app.h"
 #include "launcher/i18n/i18n.h"
+#include "launcher/vr_source.h"
+#include "launcher/ui/vr_source_view.h"
 #include "common/library/import.h"
 #include "common/download/asset_files.h"
 #include "common/file_ops.h"
@@ -87,6 +89,13 @@ void App::fit_window() {
 App::App(Options options) : Core(std::move(options)) {
   settings_games_ = paths::utf8(settings_.games);
   settings_adb_ = paths::utf8(settings_.adb);
+  settings_vr_source_uri_ = settings_.vr_source_base_uri;
+  try {
+    settings_vr_source_password_ = vr_source::load_password_b64(data_);
+  } catch (const std::exception& error) {
+    this->error(std::string("Could not load the saved vrSrc archive password: ") +
+                error.what());
+  }
   settings_key_hex_ = settings_.key_color;
   prefer_native_video_driver();
   if (!SDL_Init(SDL_INIT_VIDEO))
@@ -138,6 +147,8 @@ App::App(Options options) : Core(std::move(options)) {
     platform.Platform_SetImeDataFn = set_ime_data;
   textures_ =
       std::make_unique<TextureCache>(renderer_, data_, [this] { wake(); });
+  vr_source_view_ =
+      std::make_unique<VrSourceView>(data_, [this] { wake(); });
   start();
   rclone_setup_.start(options_.interactive() && !options_.offline,
                       [this] { wake(); });
@@ -211,6 +222,7 @@ App::App(Options options) : Core(std::move(options)) {
 }
 App::~App() {
   rclone_setup_.stop();
+  vr_source_view_.reset();
   shutdown();
   textures_.reset();
   for (auto &[pixels, texture] : logos_)
@@ -445,6 +457,7 @@ SDL_Texture *App::discord_logo(int pixels) {
 void App::tick() {
   Core::tick();
   take_import_picks();
+  vr_source_view_->drain([this](std::string_view id) { on_art_changed(id); });
   textures_->drain();
   for (auto &g : visible_games())
     textures_->request(g, !options_.offline, store_id_of(g.id));

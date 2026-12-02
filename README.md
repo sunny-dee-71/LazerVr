@@ -46,6 +46,20 @@ connection and does not install anything system-wide. You can continue using
 Lazer while setup runs; if it fails, Lazer reports the error and retries the
 next time it starts online.
 
+### vrSrc catalog
+
+The optional **Download from vrSrc** page uses the source endpoint configured
+in **Settings → vrSrc**. The public client API key is kept in
+[`src/launcher/vr_source_config.h`](src/launcher/vr_source_config.h) for easy
+editing. Paste the script's `CONFIG_PASSWORD_B64` value into the Archive
+password field; Lazer decodes it and stores it through the encrypted credential
+store, not in `settings.json`. `LAZER_7ZIP`
+can point to a 7-Zip executable if it is not installed in a standard location.
+The catalog is sorted by its Downloads popularity field. Selected games are
+queued as imports and installed into the configured games folder. The catalog
+refresh shows rclone transfer progress; game downloads use the first 90% for
+the archive and the final 10% for importing into the library.
+
 ### Games from somewhere else
 
 The **Import** page adds games that aren't in your Meta library:

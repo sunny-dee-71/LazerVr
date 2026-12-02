@@ -112,6 +112,9 @@ struct Settings {
   // The launcher asks GitHub for a newer release at start; "Not now" skips that version.
   bool check_updates = true;
   std::string dismissed_update;
+  // The optional third-party vrSrc catalog endpoint; the archive password is
+  // kept separately in the encrypted credential store.
+  std::string vr_source_base_uri = "https://go.srcdl1.xyz/";
   bool add_games_to_steam = true;
   // A newly installed game goes to Steam unless the user opts out: the
   // default, and whether installing asks (a checkbox in the GUI). Games left
@@ -189,6 +192,7 @@ struct Settings {
   static Settings load(const fs::path &data);
   void save(const fs::path &data) const;
 };
+bool valid_vr_source_base_uri(std::string_view uri);
 // The environment a launch of `app_id` takes from the settings, the game's own
 // choices over the global ones: VENTURE_LOG_LEVEL, passthrough, controls,
 // locale, kept Vulkan layers, texture compression, translated code and display.

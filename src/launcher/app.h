@@ -14,6 +14,7 @@
 #include <map>
 #include <memory>
 namespace venture::launcher {
+class VrSourceView;
 // Controls: which host controller input each Quest input reaches, for one controller
 // (common/controls.h); saved in Settings::controls and Settings::game_controls.
 struct ControlsEdit {
@@ -47,6 +48,7 @@ private:
   SDL_Renderer *renderer_ = nullptr;
   uint32_t wake_event_ = 0;
   std::unique_ptr<TextureCache> textures_;
+  std::unique_ptr<VrSourceView> vr_source_view_;
   RcloneSetup rclone_setup_;
   std::set<std::string> addons_expanded_;      // games showing unowned add-ons
   bool advanced_confirmed_ = false;            // the troubleshooting dialog is past its warning
@@ -69,6 +71,7 @@ private:
   bool direct_started_ = false;
   std::string backdrop_; // game whose ambient art tints the game page
   std::string search_, settings_games_, settings_adb_;
+  std::string settings_vr_source_uri_, settings_vr_source_password_;
   // Settings > Runtime color key: the hex field's text, and Custom chosen
   // although the color matches a preset.
   std::string settings_key_hex_;

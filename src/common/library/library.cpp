@@ -13,6 +13,17 @@
 #include <set>
 #include <utility>
 namespace venture::library {
+bool valid_vr_source_base_uri(std::string_view uri) {
+  if (!uri.starts_with("https://") || uri.size() > 2048 ||
+      uri.find_first_of("?#") != uri.npos ||
+      std::ranges::any_of(uri, [](unsigned char c) { return c <= 0x20 || c == 0x7f; }))
+    return false;
+  const auto authority_end = uri.find('/', 8);
+  const auto authority = uri.substr(
+      8, authority_end == uri.npos ? uri.size() - 8 : authority_end - 8);
+  return !authority.empty() && authority.find('@') == authority.npos;
+}
+
 std::vector<std::string> install_problems(const fs::path &directory, const meta::Plan &plan) {
   std::vector<std::string> out;
   for (auto &f : plan.files) {
@@ -834,6 +845,9 @@ Settings Settings::load(const fs::path &data) {
   s.console = field(j, "launchWithConsole") == true;
   s.check_updates = field(j, "checkForUpdates") != false;
   s.dismissed_update = str(j, "dismissedUpdate");
+  if (const auto uri = str(j, "vrSourceBaseUri");
+      valid_vr_source_base_uri(uri))
+    s.vr_source_base_uri = uri;
   s.add_games_to_steam = field(j, "addGamesToSteam") != false;
   s.steam_add_new = field(j, "steamAddNew") != false;
   // Before install locations, the install dialog only asked about Steam.
@@ -869,6 +883,8 @@ void Settings::save(const fs::path &data) const {
   if (!games.is_absolute() || !runtime.is_absolute())
     throw std::runtime_error(
         "Use absolute paths for the games folder and runtime executable.");
+  if (!valid_vr_source_base_uri(vr_source_base_uri))
+    throw std::runtime_error("Use a valid HTTPS vrSrc Base URI.");
   fs::create_directories(games);
   Json j{{"version", 1},
          {"gamesDirectory", paths::utf8(games)},
@@ -886,6 +902,7 @@ void Settings::save(const fs::path &data) const {
          {"launchWithConsole", console},
          {"checkForUpdates", check_updates},
          {"dismissedUpdate", dismissed_update},
+         {"vrSourceBaseUri", vr_source_base_uri},
          {"addGamesToSteam", add_games_to_steam},
          {"steamAddNew", steam_add_new},
          {"installAsk", install_ask},

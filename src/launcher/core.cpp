@@ -3,6 +3,7 @@
 #include "launcher/i18n/i18n.h"
 #include "launcher/sign_in_link.h"
 #include "launcher/store_link.h"
+#include "launcher/vr_source.h"
 #include "common/android/manifest.h"
 #include "common/download/asset_files.h"
 #include "common/file_ops.h"
@@ -117,10 +118,14 @@ void Core::start(bool refresh_library) {
   import_worker_ = std::make_unique<Worker>([this] { wake(); });
   download::Manager::Services services;
   // Imports reopen their source with the adb set in Settings (or found).
-  services.open_source = [this](std::string_view spec, std::string_view package,
-                                std::stop_token stop) {
-    return import::reopen(spec, package, adb_path(), stop);
-  };
+  services.open_source_with_progress =
+      [this](std::string_view spec, std::string_view package,
+             std::stop_token stop,
+             const download::Manager::Services::Progress& progress) {
+        if (spec.starts_with("vrsrc:"))
+          return vr_source::open_game(data_, spec, package, stop, progress);
+        return import::reopen(spec, package, adb_path(), stop);
+      };
   // One process at a time keeps the persistent download queue: a second
   // launcher or the command line beside an open launcher would download the
   // same jobs twice. A direct launch never keeps it.

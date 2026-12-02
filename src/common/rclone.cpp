@@ -7,6 +7,8 @@
 #include "common/process.h"
 #include <algorithm>
 #include <cctype>
+#include <cmath>
+#include <cstdlib>
 #include <fstream>
 #include <regex>
 
@@ -190,16 +192,65 @@ bool Rclone::install_if_missing(std::stop_token stop) {
   }
 }
 
+std::optional<double> Rclone::parse_stats_progress(std::string_view line) {
+  const auto percent = line.find('%');
+  if (percent == line.npos)
+    return std::nullopt;
+  const auto comma = line.rfind(',', percent);
+  auto start = comma == line.npos ? 0 : comma + 1;
+  while (start < percent &&
+         std::isspace(static_cast<unsigned char>(line[start])))
+    ++start;
+  std::string number(line.substr(start, percent - start));
+  char *end = nullptr;
+  const auto value = std::strtod(number.c_str(), &end);
+  while (end && std::isspace(static_cast<unsigned char>(*end)))
+    ++end;
+  if (end == number.c_str() || (end && *end) || !std::isfinite(value) ||
+      value < 0 || value > 100)
+    return std::nullopt;
+  return value / 100.0;
+}
+
 Rclone::Result Rclone::run(const std::vector<std::string> &args,
-                           std::stop_token stop) {
+                           std::stop_token stop, Progress progress) {
   if (!installed())
     throw std::runtime_error(
         "rclone is not installed yet. Start Lazer while online and try again.");
   Result result;
+  std::string stdout_progress, stderr_progress;
+  double last_progress = 0;
+  auto emit_progress = [&](std::optional<double> value) {
+    if (!progress || !value || *value < last_progress)
+      return;
+    last_progress = *value;
+    progress(*value);
+  };
+  auto consume_progress = [&](std::string &buffer, std::string_view chunk) {
+    buffer.append(chunk);
+    auto percent = buffer.find('%');
+    while (percent != buffer.npos) {
+      emit_progress(
+          parse_stats_progress(std::string_view(buffer).substr(0, percent + 1)));
+      buffer.erase(0, percent + 1);
+      percent = buffer.find('%');
+    }
+    if (buffer.size() > 8192)
+      buffer.erase(0, buffer.size() - 256);
+  };
+  if (progress)
+    progress(0);
   result.exit_code = run_tool(
       executable(), args,
-      [&](std::string_view chunk) { result.output.append(chunk); },
-      &result.error, stop);
+      [&](std::string_view chunk) {
+        result.output.append(chunk);
+        consume_progress(stdout_progress, chunk);
+      },
+      &result.error, stop, [&](std::string_view chunk) {
+        consume_progress(stderr_progress, chunk);
+      });
+  if (progress && result.exit_code == 0)
+    progress(1);
   return result;
 }
 } // namespace venture

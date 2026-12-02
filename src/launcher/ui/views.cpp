@@ -5,6 +5,7 @@
 #include "launcher/ui/rich_text.h"
 #include "launcher/ui/style.h"
 #include "launcher/ui/text_scripts.h"
+#include "launcher/ui/vr_source_view.h"
 #include "launcher/window_style.h"
 #include "common/controls.h"
 #include "common/environment.h"
@@ -393,6 +394,16 @@ void App::draw() {
       case 3: draw_account(); break;
       case 4: draw_import(); break;
       case 5: draw_controls(); break;
+      case 6:
+        vr_source_view_->draw(*textures_, [this](const vr_source::Game& game) {
+          action([&] {
+            downloads_->enqueue_import(game.package, game.name, settings_.games,
+                                       {}, "local",
+                                       "vrsrc:" + game.hash, game.package);
+            on_install_queued();
+          });
+        });
+        break;
     }
   draw_uninstall();
   draw_texture_warning();
@@ -956,9 +967,10 @@ void App::draw_details() { draw_game_page(); }
 // transferred size and speed under it. Paused progress is drawn muted.
 void App::download_progress(const download::Job& job, float width) {
   using download::State;
+  const bool vr_source = job.source.starts_with("vrsrc:");
   bool active = job.state == State::queued || job.state == State::checking || job.state == State::downloading;
   bool measured = job.total && job.state != State::queued && job.state != State::checking;
-  float frac = job.total ? float(double(job.done) / double(job.total)) : 0.f;
+  float frac = job.total ? std::clamp(float(double(job.done) / double(job.total)), 0.f, 1.f) : 0.f;
   float shown = anim(ImGui::GetID(("progress-" + job.app_id).c_str()), frac, 6.f);
   ImDrawList* dl = ImGui::GetWindowDrawList();
   ImVec2 p = ImGui::GetCursorScreenPos();
@@ -996,8 +1008,12 @@ void App::download_progress(const download::Job& job, float width) {
     y += s(8);
     float h = s(18);
     float top = text_y(fonts().regular, kSmall, y, h);
-    draw_text(dl, fonts().regular, kSmall, {p.x, top}, color::text3, bytes(job.done) + " of " + bytes(job.total));
-    if (job.state == State::downloading && job.bytes_per_second > 0) {
+    const std::string detail =
+        vr_source ? (job.done < 90 ? "Downloading game archive"
+                                   : "Importing to library")
+                  : bytes(job.done) + " of " + bytes(job.total);
+    draw_text(dl, fonts().regular, kSmall, {p.x, top}, color::text3, detail);
+    if (!vr_source && job.state == State::downloading && job.bytes_per_second > 0) {
       std::string speed = bytes(uint64_t(job.bytes_per_second)) + "/s";
       draw_text(dl, fonts().regular, kSmall, {std::round(right - measure(fonts().regular, kSmall, speed).x), top},
                 color::text3, speed);
@@ -1784,6 +1800,7 @@ void App::draw_downloads() {
   begin_card("downloads", w, {20, 6});
   for (size_t index = 0; index < jobs.size(); ++index) {
     auto& j = jobs[index];
+    const bool vr_source = j.source.starts_with("vrsrc:");
     ImGui::PushID(int(index));
     ImVec2 p = ImGui::GetCursorScreenPos();
     float row_w = ImGui::GetContentRegionAvail().x;
@@ -1801,11 +1818,14 @@ void App::draw_downloads() {
               ellipsize(fonts().semibold, kBody, title, right - x - s(170)));
     bool active = j.state == download::State::queued || j.state == download::State::checking ||
                   j.state == download::State::downloading;
-    float fraction = j.total ? float(double(j.done) / double(j.total)) : 0.f;
+    float fraction = j.total ? std::clamp(float(double(j.done) / double(j.total)), 0.f, 1.f) : 0.f;
     std::string state = j.importing && j.state == download::State::downloading ? "Importing" : download::label(j.state);
     if (j.state == download::State::downloading && j.total) state += std::format("  \xC2\xB7  {:.0f}%", fraction * 100);
-    std::string detail = bytes(j.done) + " of " + (j.total ? bytes(j.total) : "\xE2\x80\xA6");
-    if (j.bytes_per_second > 0 && j.total > j.done && active) {
+    std::string detail =
+        vr_source ? (j.done < 90 ? "Downloading game archive"
+                                 : "Importing to library")
+                  : bytes(j.done) + " of " + (j.total ? bytes(j.total) : "\xE2\x80\xA6");
+    if (!vr_source && j.bytes_per_second > 0 && j.total > j.done && active) {
       auto seconds = uint64_t(double(j.total - j.done) / j.bytes_per_second);
       detail += std::format("  \xC2\xB7  {}/s  \xC2\xB7  {}", bytes(uint64_t(j.bytes_per_second)), time_left(seconds));
     }
@@ -1834,8 +1854,13 @@ void App::draw_downloads() {
       if (active) {
         if (icon_button("pause", icons::pause, nullptr, 36, true, true))
           downloads_->cancel(j.app_id);
-      } else if (icon_button("resume", icons::resume, nullptr, 36, session_ && !options_.offline, true)) {
-        action([&] { downloads_->resume(j, session_->access_token); });
+      } else if (icon_button("resume", icons::resume, nullptr, 36,
+                             j.account == "local" || (session_ && !options_.offline), true)) {
+        action([&] {
+          downloads_->resume(j, session_ && !options_.offline
+                                   ? session_->access_token
+                                   : std::string{});
+        });
       }
       ImGui::SetCursorScreenPos({right - s(116), by});
       if (icon_button("later", icons::chevron_down, nullptr, 36, index + 1 < jobs.size()))
@@ -1960,6 +1985,51 @@ void App::draw_settings() {
                 });
   }
   ImGui::Dummy({0, 0});  // the last row keeps its bottom padding
+  end_card();
+  gap(20);
+
+  heading("vrSrc");
+  begin_card("vr-source-settings", w, {22, 2});
+  setting_row("Base URI", "The HTTPS endpoint used by the vrSrc catalog.", field_w,
+              s(38), [&] {
+    if (!text_field("##vr-source-uri", "https://", &settings_vr_source_uri_,
+                    field_w).committed)
+      return;
+    if (!vr_source::valid_base_uri(settings_vr_source_uri_)) {
+      settings_vr_source_uri_ = settings_.vr_source_base_uri;
+      error("Use a valid HTTPS Base URI.");
+      return;
+    }
+    action([this, uri = settings_vr_source_uri_] {
+      settings_.vr_source_base_uri = uri;
+      save_settings();
+    });
+  });
+  divider();
+  setting_row("Archive password (Base64)",
+              "Paste the CONFIG_PASSWORD_B64 value from the source script. Lazer decodes it and stores it encrypted.",
+              field_w, s(38), [&] {
+    if (text_field("##vr-source-password", "CONFIG_PASSWORD_B64",
+                   &settings_vr_source_password_, field_w).committed &&
+        !settings_vr_source_password_.empty()) {
+      const auto encoded = settings_vr_source_password_;
+      action([this, encoded] {
+        vr_source::save_password_b64(data_, encoded);
+        notice_ = "vrSrc archive password saved securely.";
+      });
+    }
+  });
+  divider();
+  setting_row("Clear archive password", "Removes the saved password from secure storage.",
+              s(180), s(38), [&] {
+    if (button("Clear password", 0, Tone::secondary, {s(180), s(38)}))
+      action([this] {
+        vr_source::save_password_b64(data_, {});
+        settings_vr_source_password_.clear();
+        notice_ = "vrSrc archive password cleared.";
+      });
+  });
+  ImGui::Dummy({0, 0});
   end_card();
   gap(20);
 
