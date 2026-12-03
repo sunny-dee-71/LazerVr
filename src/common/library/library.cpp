@@ -367,6 +367,8 @@ std::vector<std::string> owning_accounts(const std::vector<meta::Game> &games,
 LaunchChoice launch_choice(const meta::AccountIndex &accounts,
                            const std::vector<std::string> &owners,
                            std::string_view requested) {
+  if (requested == "local")
+    return {};
   auto usable = [&](std::string_view key) {
     auto account = accounts.find(key);
     return account && account->signed_in && !account->needs_reauth;

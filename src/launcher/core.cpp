@@ -1653,6 +1653,10 @@ void Core::install_all_owned_addons(std::string_view app) {
 }
 void Core::play(const meta::Game &g) { play_as(g.id, play_key(g.id)); }
 std::string Core::play_key(std::string_view app_id) const {
+  if (auto pick = play_pick_.find(std::string(app_id)); pick != play_pick_.end())
+    return pick->second;
+  if (const auto *install = installed(app_id, false); install && install->plan.local)
+    return "local";
   auto pick = owner_pick_.find(std::string(app_id));
   return pick == owner_pick_.end() ? std::string{} : pick->second;
 }

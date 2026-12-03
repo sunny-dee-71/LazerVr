@@ -65,6 +65,7 @@ struct LaunchChoice {
 // servers answer for this account. An explicitly requested account must be
 // signed in; otherwise a signed-in owning account, else the active account,
 // else none.
+// The explicit key "local" selects no account.
 LaunchChoice launch_choice(const meta::AccountIndex &accounts,
                            const std::vector<std::string> &owners,
                            std::string_view requested = {});

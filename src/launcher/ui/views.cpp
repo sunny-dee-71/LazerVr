@@ -1145,11 +1145,12 @@ void App::draw_game_page() {
     }
     gap(14);
 
-    // Primary action, full width like the store's price button. Play and
-    // Install act for the owning account (see draw_owner).
+    // Primary action, full width like the store's price button. Play uses its
+    // selected account; store installs use the owning account (see draw_owner).
     auto owners = game_owners(g.id);
     std::string owner = owner_for(g.id);
     bool active_owns = std::ranges::find(owners, account_key_) != owners.end();
+    const bool imported = local && local->plan.local;
     // Files and the overflow menu sit beside the primary button (not mid-download);
     // the menu is there for every game, as it can hide the game from the library.
     bool tools = partial && !downloading;
@@ -1231,7 +1232,7 @@ void App::draw_game_page() {
     }
     // The owning account (when it is not simply the active one) and the mods
     // folder, at the bottom of a card as tall as the cover beside it.
-    bool owner_row = owners.size() > 1 || (!owners.empty() && !active_owns);
+    bool owner_row = local || owners.size() > 1 || (!owners.empty() && !active_owns);
     const float bottom = card_top + media_h - s(24);
     if (owner_row || tools) {
       auto* storage = ImGui::GetStateStorage();
@@ -1243,12 +1244,13 @@ void App::draw_game_page() {
       ImGui::SetCursorScreenPos(at);
       // The account picker and Open folder share one width and height.
       float control_w = button_width("Open folder", icons::folder);
-      if (const AccountView* a = owner_row ? account(owner_for(g.id)) : nullptr)
+      const auto selected_key = launch_choice(g.id, play_key(g.id)).account_key;
+      if (const AccountView* a = owner_row ? account(selected_key) : nullptr)
         control_w = std::max(control_w, std::min(s(220), s(70) + measure(fonts().semibold, kSmall, account_name(*a)).x));
       ImGui::BeginGroup();
       if (owner_row) {
         divider();
-        draw_owner(g, local != nullptr, control_w);
+        draw_owner(g, local != nullptr, imported, control_w);
       }
       if (tools) {
         divider();
@@ -1543,16 +1545,31 @@ void App::draw_about(const meta::Game& g, float width) {
   ImGui::EndGroup();
 }
 
-// "Playing as" / "Owned by" pill. With several owning accounts it opens a
-// picker; the choice applies to this game only.
-void App::draw_owner(const meta::Game& g, bool installed, float w) {
+// "Playing as" / "Owned by" pill. It opens a per-game account picker when
+// multiple choices apply.
+void App::draw_owner(const meta::Game& g, bool installed, bool imported, float w) {
   auto owners = game_owners(g.id);
-  std::string key = owner_for(g.id);
-  const AccountView* a = account(key);
-  if (!a) return;
-  bool pick = owners.size() > 1;
+  std::vector<std::string> choices;
+  if (imported) {
+    choices.emplace_back("local");
+    for (const auto& account : accounts_) choices.push_back(account.key);
+  } else {
+    if (installed) choices.emplace_back("local");
+    choices.insert(choices.end(), owners.begin(), owners.end());
+  }
+  std::string key = play_key(g.id);
+  if (key.empty()) {
+    key = imported ? "local" : owner_for(g.id);
+    if (key.empty()) {
+      key = launch_choice(g.id).account_key;
+      if (key.empty()) key = "local";
+    }
+  }
+  const AccountView* a = key == "local" ? nullptr : account(key);
+  if (!a && key != "local" && !imported) return;
+  bool pick = choices.size() > 1;
   std::string lead = installed ? "Playing as" : pick ? "Installing with" : "Owned by";
-  std::string name = account_name(*a);
+  std::string name = key == "local" ? "No account" : a ? account_name(*a) : "Reconnect account";
   ImFont* rf = fonts().regular;
   ImFont* sf = fonts().semibold;
   float r = s(12), h = s(38);
@@ -1585,15 +1602,16 @@ void App::draw_owner(const meta::Game& g, bool installed, float w) {
       draw_glyph(dl, icons::chevron_down, kLabel, {p.x + (w + content) * 0.5f - s(6), p.y + h * 0.5f}, color::text2);
   });
   if (clicked) ImGui::OpenPopup("owner-picker");
-  place_menu(p, h, int(owners.size()) * s(52) + s(12));
+  place_menu(p, h, int(choices.size()) * s(52) + s(12));
   if (begin_menu("owner-picker")) {
-    for (const auto& k : owners) {
-      const AccountView* o = account(k);
-      if (!o) continue;
+    for (const auto& k : choices) {
+      const bool no_account = k == "local";
+      const AccountView* o = no_account ? nullptr : account(k);
+      if (!no_account && !o) continue;
       ImGui::PushID(k.c_str());
       ImVec2 q = ImGui::GetCursorScreenPos();
       float rw = s(300), rh = s(50);
-      bool usable = o->signed_in && !o->needs_reauth;
+      bool usable = no_account || (o->signed_in && !o->needs_reauth);
       bool chosen = ImGui::InvisibleButton("##pick", {rw, rh});
       bool hov = ImGui::IsItemHovered();
       if (hov) ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
@@ -1601,14 +1619,22 @@ void App::draw_owner(const meta::Game& g, bool installed, float w) {
       if (hov) pdl->AddRectFilled(q, {q.x + rw, q.y + rh}, color::surface_top, s(8));
       avatar(pdl, {q.x + s(24), q.y + rh * 0.5f}, s(15), o, false, kLabel);
       float tx = q.x + s(50);
+      const std::string label = no_account ? "No account" : account_name(*o);
       draw_text(pdl, sf, kSmall + 1, {std::round(tx), text_y(sf, kSmall + 1, q.y + rh * 0.5f - s(9))}, color::text,
-                ellipsize(sf, kSmall + 1, account_name(*o), rw - s(50) - s(34)));
-      std::string state = !usable ? "Reconnect to play" : k == account_key_ ? "Active account" : "Signed in";
+                ellipsize(sf, kSmall + 1, label, rw - s(50) - s(34)));
+      std::string state = no_account ? "Meta calls are unauthenticated"
+                                     : !usable ? "Reconnect to play"
+                                     : k == account_key_ ? "Active account" : "Signed in";
       draw_text(pdl, rf, kLabel + 0.5f, {std::round(tx), text_y(rf, kLabel + 0.5f, q.y + rh * 0.5f + s(9))},
                 usable ? color::text3 : color::warning, state);
       if (k == key) draw_glyph(pdl, icons::check, kSmall, {q.x + rw - s(20), q.y + rh * 0.5f}, color::accent_text);
       if (chosen) {
-        owner_pick_[g.id] = k;
+        if (imported || no_account) {
+          play_pick_[g.id] = k;
+        } else {
+          owner_pick_[g.id] = k;
+          play_pick_.erase(g.id);
+        }
         ImGui::CloseCurrentPopup();
       }
       ImGui::PopID();

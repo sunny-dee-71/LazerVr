@@ -69,7 +69,7 @@ public:
   // The owning account a Play/Install on this game uses: the user's pick, else
   // the active account if it owns the game, else the first usable owner.
   std::string owner_for(std::string_view app_id) const;
-  // The account Play asks for: the one picked with Play as, else none, so
+  // The account Play asks for: an explicit launch choice, else none, so
   // launch_choice takes a usable owner, the active account, or no account.
   std::string play_key(std::string_view app_id) const;
   const AccountView *account(std::string_view key) const;
@@ -162,6 +162,7 @@ protected:
   std::map<std::string, std::string> addon_errors_;
   std::set<std::string> addons_pending_;
   std::map<std::string, std::string> owner_pick_; // app id -> account key
+  std::map<std::string, std::string> play_pick_; // app id -> launch account key or "local"
   struct Running {
     Process process;
     fs::path log,     // the runtime's own log (--log)
