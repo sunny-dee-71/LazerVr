@@ -116,7 +116,10 @@ def nsis_lists(layout, names, directory):
 
 def find_makensis(explicit=None):
     candidates = [explicit] if explicit else [
-        str(ROOT / ".deps/nsis/makensis.exe"), shutil.which("makensis"), shutil.which("makensis.exe")]
+        str(ROOT / ".deps/nsis/makensis.exe"),
+        *(str(Path(directory) / "NSIS/makensis.exe") for directory in
+          (os.environ.get("ProgramFiles(x86)"), os.environ.get("ProgramFiles")) if directory),
+        shutil.which("makensis"), shutil.which("makensis.exe")]
     for candidate in candidates:
         if candidate and Path(candidate).is_file():
             return Path(candidate)

@@ -14,6 +14,7 @@ import shutil
 import sys
 import tempfile
 import zipfile
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 spec = importlib.util.spec_from_file_location("build_installer", ROOT / "tools/packaging/windows/build_installer.py")
@@ -51,6 +52,21 @@ def expect_error(function, text):
 
 with tempfile.TemporaryDirectory(prefix="windows-installer-test-") as temporary:
     work = Path(temporary)
+    installer_source = packaging.NSI.read_text(encoding="utf-8")
+    assert 'InstallDir "$LOCALAPPDATA\\Programs\\Lazer"' in installer_source
+    assert 'InstallDirRegKey HKCU "${APP_KEY}" "InstallLocation"' in installer_source
+    assert '$INSTDIR == "$LOCALAPPDATA\\Programs\\Venture"' in installer_source
+    assert 'StrCpy $INSTDIR "$LOCALAPPDATA\\Programs\\Lazer"' in installer_source
+
+    program_files_x86 = work / "Program Files (x86)"
+    installed_makensis = program_files_x86 / "NSIS" / "makensis.exe"
+    installed_makensis.parent.mkdir(parents=True)
+    installed_makensis.touch()
+    with patch.object(packaging, "ROOT", work / "repo"), \
+            patch.dict("os.environ", {"ProgramFiles(x86)": str(program_files_x86)}), \
+            patch.object(packaging.shutil, "which", return_value=None):
+        assert packaging.find_makensis() == installed_makensis
+
     layout = work / "Lazer-win64"
     make_layout(layout)
     names = packaging.load_layout(layout)

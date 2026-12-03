@@ -1,8 +1,9 @@
 ; Lazer installer for Windows 10/11 x64. Built by build_installer.py, which
 ; passes the defines below and generates the file lists from the release
 ; layout's manifest. Per-user by default: no administrator rights, installs to
-; %LOCALAPPDATA%\Programs\Venture is retained for in-place upgrades. User data
-; moves from %LOCALAPPDATA%\Venture to %LOCALAPPDATA%\Lazer on first launch.
+; %LOCALAPPDATA%\Programs\Lazer is the default. Existing installs at the old
+; default are moved there; registered custom locations remain unchanged. User
+; data moves from %LOCALAPPDATA%\Venture to %LOCALAPPDATA%\Lazer on first launch.
 ;
 ; Required defines: VERSION (x.y.z), VERSION_QUAD (x.y.z.w), OUTFILE,
 ; INSTALL_FILES, UNINSTALL_LIST, SIZE_KB. Optional: ICON.
@@ -30,9 +31,11 @@ SetCompressorDictSize 64
 !define WEBVIEW2_CLIENT "{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}"
 !define WEBVIEW2_URL "https://go.microsoft.com/fwlink/p/?LinkId=2124703"
 
+Var LegacyInstallDir
+
 Name "${APP}"
 OutFile "${OUTFILE}"
-InstallDir "$LOCALAPPDATA\Programs\Venture"
+InstallDir "$LOCALAPPDATA\Programs\Lazer"
 InstallDirRegKey HKCU "${APP_KEY}" "InstallLocation"
 BrandingText "${APP} ${VERSION}"
 ShowInstDetails nevershow
@@ -139,6 +142,11 @@ VIAddVersionKey "LegalCopyright" "MIT License"
 
 Function .onInit
   SetRegView 64
+  StrCpy $LegacyInstallDir ""
+  ${If} $INSTDIR == "$LOCALAPPDATA\Programs\Venture"
+    StrCpy $LegacyInstallDir $INSTDIR
+    StrCpy $INSTDIR "$LOCALAPPDATA\Programs\Lazer"
+  ${EndIf}
   ${IfNot} ${RunningX64}
   ${OrIfNot} ${AtLeastWin10}
     MessageBox MB_ICONSTOP|MB_OK "Lazer needs 64-bit Windows 10 or 11." /SD IDOK
@@ -185,6 +193,21 @@ Section "Lazer" SecMain
   SetOutPath "$INSTDIR"
   File "/oname=uninstall.lst" "${UNINSTALL_LIST}"
   WriteUninstaller "$INSTDIR\uninstall.exe"
+
+  ; Move the previous default install only after the new files are in place.
+  ${If} $LegacyInstallDir != ""
+  ${AndIf} ${FileExists} "$LegacyInstallDir\uninstall.lst"
+    StrCpy $0 $INSTDIR
+    StrCpy $INSTDIR $LegacyInstallDir
+    Push "$INSTDIR\uninstall.lst"
+    Call RemoveListed
+    Delete "$INSTDIR\uninstall.lst"
+    Delete "$INSTDIR\uninstall.exe"
+    Delete "$SMPROGRAMS\Venture.lnk"
+    Delete "$DESKTOP\Venture.lnk"
+    RMDir "$INSTDIR"
+    StrCpy $INSTDIR $0
+  ${EndIf}
 
   CreateShortcut "$SMPROGRAMS\${APP}.lnk" "$INSTDIR\lazer.exe"
   WriteRegStr HKCU "${APP_KEY}" "InstallLocation" "$INSTDIR"

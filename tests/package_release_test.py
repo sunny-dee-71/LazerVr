@@ -13,6 +13,17 @@ ROOT = Path(__file__).resolve().parents[1]
 spec = importlib.util.spec_from_file_location("package_release", ROOT / "tools/package_release.py")
 release = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(release)
+with tempfile.TemporaryDirectory(prefix="release-output-test-") as directory:
+    output = Path(directory) / "layout"
+    output.mkdir()
+    release.prepare_output(output)
+    assert list(output.iterdir()) == []
+    (output / "untracked.txt").write_text("keep")
+    release.prepare_output(output)
+    assert not output.exists()
+    backups = list(Path(directory).glob("layout.incomplete-*"))
+    assert len(backups) == 1
+    assert (backups[0] / "untracked.txt").read_text() == "keep"
 # Keep each layout private and remove it on success or a Python exception.
 # Resolve the parent and verify the created target before recursive cleanup.
 layout_parent = Path(sys.argv[sys.argv.index("--build") + 1]).resolve()

@@ -13,6 +13,7 @@ import socket
 import subprocess
 import sys
 import struct
+import uuid
 import zipfile
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -311,8 +312,10 @@ def static_runtime_notices(build, output):
         copy(llvm[-1], output / "licenses/llvm-runtime/copyright")
 
 
-def package(build, output, angle, strip, readobj):
+def prepare_output(output):
     if output.exists():
+        if not output.is_dir():
+            raise RuntimeError("Output must be a directory")
         for current, dirs, files in os.walk(output, followlinks=False):
             for name in dirs + files:
                 path = Path(current) / name
@@ -322,19 +325,27 @@ def package(build, output, angle, strip, readobj):
         # authorize replacement of individual files in an existing layout.
         manifest = output / "release-files.json"
         if not manifest.is_file():
-            raise RuntimeError("Output exists without a release manifest; choose a fresh directory")
-        previous = json.loads(manifest.read_text())
-        actual = {p.relative_to(output).as_posix() for p in output.rglob("*") if p.is_file()}
-        if actual != set(previous["files"]) | {manifest.name}:
-            raise RuntimeError("Output contains untracked files; choose a fresh directory")
-        for name in previous["files"]:
-            path = output / name
-            if path.is_symlink() or not path.resolve().is_relative_to(output.resolve()):
-                raise RuntimeError("Output must not contain links")
-            path.unlink()
-        manifest.unlink()
-        for directory in sorted((p for p in output.rglob("*") if p.is_dir()), key=lambda p: len(p.parts), reverse=True):
-            directory.rmdir()
+            if any(output.iterdir()):
+                backup = output.with_name(output.name + ".incomplete-" + uuid.uuid4().hex)
+                output.rename(backup)
+                print(f"Preserved output without a release manifest at {backup}")
+        else:
+            previous = json.loads(manifest.read_text())
+            actual = {p.relative_to(output).as_posix() for p in output.rglob("*") if p.is_file()}
+            if actual != set(previous["files"]) | {manifest.name}:
+                raise RuntimeError("Output contains untracked files; choose a fresh directory")
+            for name in previous["files"]:
+                path = output / name
+                if path.is_symlink() or not path.resolve().is_relative_to(output.resolve()):
+                    raise RuntimeError("Output must not contain links")
+                path.unlink()
+            manifest.unlink()
+            for directory in sorted((p for p in output.rglob("*") if p.is_dir()), key=lambda p: len(p.parts), reverse=True):
+                directory.rmdir()
+
+
+def package(build, output, angle, strip, readobj):
+    prepare_output(output)
     output.mkdir(parents=True, exist_ok=True)
     bin_dir = build / "bin"
     windows = os.name == "nt"
