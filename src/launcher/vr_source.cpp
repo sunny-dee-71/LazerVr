@@ -310,6 +310,20 @@ void save_password_b64(const fs::path& data, std::string encoded) {
   store.save(credential);
 }
 
+bool cache_thumbnail(const fs::path& source, const fs::path& destination) {
+  std::error_code ec;
+  const auto size = fs::file_size(source, ec);
+  if (ec || !size || size > kMaxThumbnailBytes)
+    return false;
+  auto contents = paths::read(source, kMaxThumbnailBytes);
+  if (fs::is_regular_file(destination, ec) && !ec &&
+      fs::file_size(destination, ec) == size && !ec &&
+      paths::read(destination, kMaxThumbnailBytes) == contents)
+    return false;
+  paths::atomic_write(destination, contents);
+  return true;
+}
+
 Catalog load_catalog(const fs::path& data, std::stop_token stop,
                      std::function<void(double)> progress) {
   const auto settings = config(data);
@@ -349,14 +363,8 @@ Catalog load_catalog(const fs::path& data, std::stop_token stop,
     if (image.empty())
       continue;
     const auto target = art_dir / paths::from_utf8(game.package + ".image");
-    if (fs::exists(target))
-      continue;
-    std::error_code size_error;
-    const auto size = fs::file_size(image, size_error);
-    if (size_error || !size || size > kMaxThumbnailBytes)
-      continue;
-    paths::atomic_write(target, paths::read(image, kMaxThumbnailBytes));
-    catalog.fresh_art.push_back(game.package);
+    if (cache_thumbnail(image, target))
+      catalog.fresh_art.push_back(game.package);
   }
   return catalog;
 }

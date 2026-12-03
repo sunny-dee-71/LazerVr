@@ -17,9 +17,12 @@ private:
   fs::path data_;
   Worker worker_;
   std::vector<vr_source::Game> games_;
+  std::vector<const vr_source::Game*> filtered_;
   std::vector<std::string> fresh_art_;
   std::string error_, search_, selected_;
+  std::string filtered_search_;
   int sort_ = 0;           
+  int filtered_sort_ = -1;
   bool open_modal_ = false; 
   std::atomic<double> progress_{-1};
   bool requested_ = false, loading_ = false;

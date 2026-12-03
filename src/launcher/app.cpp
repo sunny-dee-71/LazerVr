@@ -457,10 +457,8 @@ SDL_Texture *App::discord_logo(int pixels) {
 void App::tick() {
   Core::tick();
   take_import_picks();
-  vr_source_view_->drain([this](std::string_view id) { on_art_changed(id); });
   textures_->drain();
-  for (auto &g : visible_games())
-    textures_->request(g, !options_.offline, store_id_of(g.id));
+  vr_source_view_->drain([this](std::string_view id) { on_art_changed(id); });
 }
 void App::choose_import(bool folder) {
   // Portal (or zenity) dialogs answer on another thread; picks queue up for

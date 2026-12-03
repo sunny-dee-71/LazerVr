@@ -26,14 +26,6 @@ bool matches(const vr_source::Game& game, std::string_view query) {
          lowercase(game.package).find(needle) != std::string::npos;
 }
 
-std::string bytes(uint64_t n) {
-  if (n >= 1024ull * 1024 * 1024)
-    return std::format("{:.1f} GB", double(n) / (1024.0 * 1024 * 1024));
-  if (n >= 1024 * 1024)
-    return std::format("{:.0f} MB", double(n) / (1024.0 * 1024));
-  return std::format("{} KB", n / 1024);
-}
-
 // Cover art cropped to the tile, like the library's tiles.
 void draw_art(TextureCache& textures, const std::string& id, ImVec2 size,
               float rounding) {
@@ -96,6 +88,7 @@ void VrSourceView::refresh() {
       });
       return [this, catalog = std::move(catalog)]() mutable {
         games_ = std::move(catalog.games);
+        filtered_sort_ = -1;
         loading_ = false;
         progress_.store(1);
         error_.clear();
@@ -170,78 +163,93 @@ void VrSourceView::draw(
   }
 
   // ---- Filter and sort ---------------------------------------------------
-  std::vector<const vr_source::Game*> filtered;
-  for (const auto& game : games_)
-    if (matches(game, search_))
-      filtered.push_back(&game);
-  std::ranges::stable_sort(filtered, [&](auto* a, auto* b) {
-    if (sort_ == 0 && a->downloads != b->downloads)
-      return a->downloads > b->downloads;
-    return lowercase(a->name) < lowercase(b->name);
-  });
+  if (filtered_search_ != search_ || filtered_sort_ != sort_) {
+    filtered_.clear();
+    for (const auto& game : games_)
+      if (matches(game, search_))
+        filtered_.push_back(&game);
+    std::ranges::stable_sort(filtered_, [&](auto* a, auto* b) {
+      if (sort_ == 0 && a->downloads != b->downloads)
+        return a->downloads > b->downloads;
+      return lowercase(a->name) < lowercase(b->name);
+    });
+    filtered_search_ = search_;
+    filtered_sort_ = sort_;
+  }
 
-  if (filtered.empty() && !loading_) {
+  if (filtered_.empty() && !loading_) {
     gap(40);
     text(fonts().regular, kBody, color::text2,
          games_.empty() ? "No games loaded." : "No results.", false);
   }
 
   // ---- Grid, in the library's style --------------------------------------
-  const float ring = s(6);
   const float grid_w = ImGui::GetContentRegionAvail().x;
   const float gap_x = std::round(s(20)), gap_y = std::round(s(22));
   const int columns = std::max(1, int((grid_w + gap_x) / (s(236) + gap_x)));
   const float card_w = std::floor((grid_w - gap_x * (columns - 1)) / columns);
   const float art_h = std::round(card_w * 9 / 16);
   const float card_h = art_h + std::round(s(58));
+  const float row_h = std::max(1.f, card_h + gap_y);
+  const int rows =
+      int((filtered_.size() + size_t(columns) - 1) / size_t(columns));
   ImVec2 start = ImGui::GetCursorScreenPos();
   start = {std::round(start.x), std::round(start.y + s(8))};
   ImDrawList* gdl = ImGui::GetWindowDrawList();
 
-  for (size_t i = 0; i < filtered.size(); ++i) {
-    const auto& g = *filtered[i];
-    const int col = int(i % columns), row = int(i / columns);
-    const ImVec2 p{std::round(start.x + col * (card_w + gap_x)),
-                   std::round(start.y + row * (card_h + gap_y))};
-    ImGui::SetCursorScreenPos(p);
-    ImGui::PushID(g.package.c_str());
-    const bool clicked = ImGui::InvisibleButton("card", {card_w, card_h});
-    const bool hovered = ImGui::IsItemHovered();
-    if (hovered) ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
-    const float t = anim(ImGui::GetID("hover"), hovered ? 1.f : 0.f, 16);
+  const ImVec2 clip_min = gdl->GetClipRectMin();
+  const ImVec2 clip_max = gdl->GetClipRectMax();
+  const int first_row = std::clamp(
+      int(std::floor((clip_min.y - start.y) / row_h)), 0, rows);
+  const int last_row = std::clamp(
+      int(std::ceil((clip_max.y - start.y) / row_h)), first_row, rows);
+  for (int row = first_row; row < last_row; ++row) {
+    for (int col = 0; col < columns; ++col) {
+      const size_t i = size_t(row) * size_t(columns) + size_t(col);
+      if (i >= filtered_.size())
+        break;
+      const auto& g = *filtered_[i];
+      const ImVec2 p{std::round(start.x + col * (card_w + gap_x)),
+                     std::round(start.y + row * row_h)};
+      ImGui::SetCursorScreenPos(p);
+      ImGui::PushID(g.package.c_str());
+      const bool clicked = ImGui::InvisibleButton("card", {card_w, card_h});
+      const bool hovered = ImGui::IsItemHovered();
+      if (hovered) ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
+      const float t = anim(ImGui::GetID("hover"), hovered ? 1.f : 0.f, 16);
 
-    const float lift = std::round(s(3) * t);
-    const ImVec2 a0{p.x, p.y - lift}, a1{p.x + card_w, p.y + art_h - lift};
-    const float r = s(12);
-    if (t > 0.01f) soft_shadow(gdl, a0, a1, r, s(18), 0.7f * t);
-    ImGui::SetCursorScreenPos(a0);
-    draw_art(textures, g.package, {card_w, art_h}, r);
-    if (t > 0.01f)
-      gdl->AddRect({a0.x - s(3), a0.y - s(3)}, {a1.x + s(3), a1.y + s(3)},
-                   color::alpha(color::selected, t), r + s(3), 0, s(2));
+      const float lift = std::round(s(3) * t);
+      const ImVec2 a0{p.x, p.y - lift}, a1{p.x + card_w, p.y + art_h - lift};
+      const float r = s(12);
+      if (t > 0.01f) soft_shadow(gdl, a0, a1, r, s(18), 0.7f * t);
+      ImGui::SetCursorScreenPos(a0);
+      draw_art(textures, g.package, {card_w, art_h}, r);
+      if (t > 0.01f)
+        gdl->AddRect({a0.x - s(3), a0.y - s(3)},
+                     {a1.x + s(3), a1.y + s(3)},
+                     color::alpha(color::selected, t), r + s(3), 0, s(2));
 
-    const float ty = p.y + art_h + std::round(s(12));
-    draw_text(gdl, fonts().semibold, kBody, {p.x, ty}, color::text,
-              ellipsize(fonts().semibold, kBody, g.name, card_w));
-    const float sy = ty + std::round(s(22));
-    const std::string status = std::format(
-        "{}  \xC2\xB7  {} downloads", g.release, compact_count(g.downloads));
-    draw_text(gdl, fonts().regular, kSmall, {p.x, sy}, color::text2,
-              ellipsize(fonts().regular, kSmall, status, card_w));
+      const float ty = p.y + art_h + std::round(s(12));
+      draw_text(gdl, fonts().semibold, kBody, {p.x, ty}, color::text,
+                ellipsize(fonts().semibold, kBody, g.name, card_w));
+      const float sy = ty + std::round(s(22));
+      const std::string status = std::format(
+          "{}  \xC2\xB7  {} downloads", g.release,
+          compact_count(g.downloads));
+      draw_text(gdl, fonts().regular, kSmall, {p.x, sy}, color::text2,
+                ellipsize(fonts().regular, kSmall, status, card_w));
 
-    if (clicked) {
-      selected_ = g.package;
-      open_modal_ = true;
+      if (clicked) {
+        selected_ = g.package;
+        open_modal_ = true;
+      }
+      ImGui::PopID();
     }
-    ImGui::PopID();
   }
-  if (!filtered.empty()) {
-    const int rows = int((filtered.size() + columns - 1) / columns);
-    ImGui::SetCursorScreenPos({start.x, start.y + rows * (card_h + gap_y)});
+  if (rows > 0) {
+    ImGui::SetCursorScreenPos({start.x, start.y + rows * row_h});
     ImGui::Dummy({grid_w, s(10)});
   }
-  (void)ring;
-
   // ---- Game modal --------------------------------------------------------
   if (open_modal_) {
     ImGui::OpenPopup("vrsrc-game");

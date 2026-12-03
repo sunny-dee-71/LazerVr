@@ -289,6 +289,10 @@ void App::art(std::string_view id, ImVec2 size, float rounding, float zoom, ImDr
   ImVec2 q{std::round(p.x + size.x), std::round(p.y + size.y)};
   ImDrawList* dl = ImGui::GetWindowDrawList();
   float want = (q.x - p.x) * (1 + zoom);
+  if (ImGui::IsRectVisible(p, q)) {
+    const meta::Game artwork{.id = std::string(id)};
+    textures_->request(artwork, !options_.offline, store_id_of(id));
+  }
   if (SDL_Texture* texture = textures_->get(id, want)) {
     float w = 0, h = 0;
     SDL_GetTextureSize(texture, &w, &h);

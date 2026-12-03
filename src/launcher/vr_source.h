@@ -19,6 +19,7 @@ bool valid_base_uri(std::string_view uri);
 std::string decode_password_b64(std::string_view encoded);
 std::string load_password_b64(const fs::path& data);
 void save_password_b64(const fs::path& data, std::string encoded);
+bool cache_thumbnail(const fs::path& source, const fs::path& destination);
 Catalog load_catalog(const fs::path& data, std::stop_token stop = {},
                      std::function<void(double)> progress = {});
 std::unique_ptr<import::Source> open_game(const fs::path& data,
