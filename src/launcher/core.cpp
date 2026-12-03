@@ -1783,6 +1783,7 @@ void Core::launch_game(std::string_view id, std::string_view requested,
     throw std::runtime_error("This game is already running in another Lazer launcher.");
   }
   const auto app_id = game_id;
+  const bool dev = choice.account_key.empty();
   // The runtime's account for saves and platform calls; "local" is none.
   const auto key = choice.account_key.empty() ? std::string("local") : choice.account_key;
   const auto runtime = settings_.runtime;
@@ -1791,11 +1792,12 @@ void Core::launch_game(std::string_view id, std::string_view requested,
   if (settings_.runtime_override())
     log::warn("launcher", "Using the runtime set by VENTURE_RUNTIME: {}",
               paths::utf8(runtime));
-  notice_ = catalog_token.empty()
+  notice_ = dev ? "Starting with dev identity..."
+          : catalog_token.empty()
                 ? "Preparing application credentials..."
                 : "Updating the installation manifest from Meta...";
   worker_->submit([this, install, app_id, key, runtime, root, details, reply,
-                   console, catalog_token](std::stop_token stop) -> Worker::Completion {
+                   console, catalog_token, dev](std::stop_token stop) -> Worker::Completion {
     try {
       if (reply) {
         std::lock_guard lock(reply->mutex);
@@ -1833,16 +1835,18 @@ void Core::launch_game(std::string_view id, std::string_view requested,
       ovrplatform::AppIdentity identity{
           install.plan.app_id, install.plan.package, install.plan.binary_id,
           static_cast<std::int64_t>(std::stoll(install.plan.version_code))};
-      auto broker = std::make_shared<ovrplatform::CredentialBroker>(
-          identity, key, ovrplatform::runtime_secret_store(key),
-          ovrplatform::meta_http_transport());
-      auto error = broker->prepare(stop);
-      if (error)
-        throw std::runtime_error(error.message);
+      std::shared_ptr<ovrplatform::CredentialBroker> broker;
+      if (!dev) {
+        broker = std::make_shared<ovrplatform::CredentialBroker>(
+            identity, key, ovrplatform::runtime_secret_store(key),
+            ovrplatform::meta_http_transport());
+        if (auto error = broker->prepare(stop))
+          throw std::runtime_error(error.message);
+      }
       if (stop.stop_requested())
         throw std::runtime_error("Game launch cancelled.");
       return [this, install, app_id, key, runtime, root, console, broker,
-              details, reply, catalog = std::move(catalog)] {
+              details, reply, dev, catalog = std::move(catalog)] {
         launch_pending_.erase(app_id);
         if (reply && !reply->begin()) {
           game_locks_.erase(app_id);
@@ -1850,10 +1854,12 @@ void Core::launch_game(std::string_view id, std::string_view requested,
         }
         bool success = false;
         action([&] {
-          auto valid = broker->handle(Json{{"op", "validate"}});
-          if (number(valid, "error") != 0)
-            throw std::runtime_error(
-                "Account changed while the game was starting. Try again.");
+          if (broker) {
+            auto valid = broker->handle(Json{{"op", "validate"}});
+            if (number(valid, "error") != 0)
+              throw std::runtime_error(
+                  "Account changed while the game was starting. Try again.");
+          }
           if (catalog) {
             if (!std::ranges::contains(settings_.roots(), root) ||
                 paths::game_dir(root, catalog->package, catalog->folder()) !=
@@ -1907,13 +1913,15 @@ void Core::launch_game(std::string_view id, std::string_view requested,
                           [broker, routes = std::move(routes), details, key, queue = launch_queue_](const Json &request) {
                             const auto op = str(request, "op");
                             if (op == "launch_details" || op == "launch_other_app") {
-                              if (number(broker->handle(Json{{"op", "validate"}}), "error") != 0)
+                              if (broker && number(broker->handle(Json{{"op", "validate"}}), "error") != 0)
                                 return Json{{"success", false}};
                               if (op == "launch_details") return Json{{"details", launch_details_json(details)}};
                               return request_launch(queue, key, request);
                             }
                             for (const auto &[prefix, handler] : routes)
                               if (op.starts_with(prefix)) return handler(request);
+                            if (!broker)
+                              return Json{{"error", -20000}};
                             return broker->handle(request);
                           }, environment);
           success = true; // the process is running, even if cache bookkeeping fails
@@ -1926,9 +1934,13 @@ void Core::launch_game(std::string_view id, std::string_view requested,
                 std::chrono::system_clock::now()));
             save_library();
           }
-          log::info("runtime",
-                    "Launched Quest application {} using credential broker.",
-                    app_id);
+          if (dev)
+            log::warn("runtime", "Launched {} with DEV IDENTITY (no Meta account, entitlement not checked).",
+                      app_id);
+          else
+            log::info("runtime",
+                      "Launched Quest application {} using credential broker.",
+                      app_id);
         });
         if (!success) {
           game_locks_.erase(app_id);

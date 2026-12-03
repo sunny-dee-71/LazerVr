@@ -1622,7 +1622,7 @@ void App::draw_owner(const meta::Game& g, bool installed, bool imported, float w
       const std::string label = no_account ? "No account" : account_name(*o);
       draw_text(pdl, sf, kSmall + 1, {std::round(tx), text_y(sf, kSmall + 1, q.y + rh * 0.5f - s(9))}, color::text,
                 ellipsize(sf, kSmall + 1, label, rw - s(50) - s(34)));
-      std::string state = no_account ? "Meta calls are unauthenticated"
+      std::string state = no_account ? "Use for for vrSrc and imports"
                                      : !usable ? "Reconnect to play"
                                      : k == account_key_ ? "Active account" : "Signed in";
       draw_text(pdl, rf, kLabel + 0.5f, {std::round(tx), text_y(rf, kLabel + 0.5f, q.y + rh * 0.5f + s(9))},
