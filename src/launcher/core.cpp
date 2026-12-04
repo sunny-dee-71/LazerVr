@@ -151,6 +151,11 @@ bool Core::update_available(std::string_view id) const {
   const auto *local = installed(id);
   if (!local)
     return false;
+  if (!local->plan.vr_source_hash.empty()) {
+    const auto release = vr_source_catalog_.find(local->plan.package);
+    return release != vr_source_catalog_.end() &&
+           release->second.hash != local->plan.vr_source_hash;
+  }
   auto detail = details_.find(std::string(id));
   if (detail == details_.end()) {
     // Until the details are read: a newer version code in the library listing.
@@ -165,6 +170,33 @@ bool Core::update_available(std::string_view id) const {
   auto live = number(Json(detail->second.version_code)), current = number(Json(local->plan.version_code));
   return live && current ? live > current
                          : (!detail->second.live_id.empty() && detail->second.live_id != local->plan.binary_id);
+}
+void Core::set_vr_source_catalog(const std::vector<vr_source::Game>& games) {
+  std::map<std::string, VrSourceRelease> latest;
+  for (const auto& game : games)
+    latest.insert_or_assign(game.package,
+                            VrSourceRelease{game.name, game.hash});
+  vr_source_catalog_ = std::move(latest);
+}
+void Core::install_vr_source(std::string_view package) {
+  if (options_.offline)
+    throw std::runtime_error("Downloads are unavailable in offline mode.");
+  const auto release = vr_source_catalog_.find(std::string(package));
+  if (release == vr_source_catalog_.end())
+    throw std::runtime_error("Refresh the vrSrc catalog before installing.");
+  const auto *current = installed_package(package);
+  if (current) {
+    const auto active = running_.find(current->id());
+    if (active != running_.end() && active->second.process.active())
+      throw std::runtime_error("Close the game before updating or reinstalling it.");
+  }
+  const auto app = current ? current->plan.app_id : std::string(package);
+  const auto name = release->second.name;
+  const auto root = current ? root_of(*current) : settings_.games;
+  downloads_->enqueue_import(app, name, root, {}, "local",
+                             "vrsrc:" + release->second.hash,
+                             std::string(package));
+  on_install_queued();
 }
 void Core::shutdown() {
   if (stopped_)

@@ -399,14 +399,34 @@ void App::draw() {
       case 4: draw_import(); break;
       case 5: draw_controls(); break;
       case 6:
-        vr_source_view_->draw(*textures_, [this](const vr_source::Game& game) {
-          action([&] {
-            downloads_->enqueue_import(game.package, game.name, settings_.games,
-                                       {}, "local",
-                                       "vrsrc:" + game.hash, game.package);
-            on_install_queued();
-          });
-        });
+        vr_source_view_->draw(
+            *textures_,
+            [this](const vr_source::Game& game) {
+              action([&] { install_vr_source(game.package); });
+            },
+            [this](const vr_source::Game& game) {
+              VrSourceInstallStatus status;
+              const auto *install = installed_package(game.package);
+              if (!install)
+                return status;
+              status.installed = install->complete;
+              status.tracked = !install->plan.vr_source_hash.empty();
+              status.version = install->plan.version;
+              status.update_available =
+                  status.installed && update_available(install->id());
+              const auto active = running_.find(install->id());
+              status.running =
+                  active != running_.end() && active->second.process.active();
+              for (const auto& job : downloads_->snapshot())
+                if (job.package == game.package &&
+                    (job.state == download::State::queued ||
+                     job.state == download::State::checking ||
+                     job.state == download::State::downloading)) {
+                  status.busy = true;
+                  break;
+                }
+              return status;
+            });
         break;
     }
   draw_uninstall();
@@ -828,7 +848,9 @@ void App::draw_library() {
     // An installed game with a newer build: a badge across from the hide button
     // that updates it, the status line, and Update in the right-click menu.
     const bool update = local && !downloading && update_available(g.id);
-    const bool can_update = update && !running && session_ && !options_.offline;
+    const bool source_update = local && !local->plan.vr_source_hash.empty();
+    const bool can_update = update && !running && !options_.offline &&
+                            (source_update || session_);
 
     // Art tile: lifts on hover with the white focus ring Horizon uses.
     float lift = std::round(s(3) * t);
@@ -888,7 +910,12 @@ void App::draw_library() {
       }
       if (clicked && over) {
         clicked = false;
-        action([&] { install_for_owner(g); });
+        action([&] {
+          if (source_update)
+            install_vr_source(local->plan.package);
+          else
+            install_for_owner(g);
+        });
       }
     }
     if (t > 0.01f) {
@@ -949,7 +976,12 @@ void App::draw_library() {
     ImGui::SetNextWindowPos(card_menu_at_, ImGuiCond_Appearing);
     if (begin_menu("card-menu")) {
       if (update && menu_item("Update", icons::update, false, can_update))
-        action([&] { install_for_owner(g); });
+        action([&] {
+          if (source_update)
+            install_vr_source(local->plan.package);
+          else
+            install_for_owner(g);
+        });
       if (is_hidden ? menu_item(tr("Unhide"), icons::view) : menu_item(tr("Hide from library"), icons::hide))
         action([&] { set_hidden(g.id, !is_hidden); });
       end_menu();
@@ -1045,6 +1077,7 @@ void App::draw_game_page() {
   const auto* partial = installed(g.id, false);
   auto detail = details_.find(g.id);
   bool update = update_available(g.id);
+  const bool source_update = local && !local->plan.vr_source_hash.empty();
   // --smoke-view running shows a running game's page for screenshots.
   bool running = (running_.contains(g.id) && running_[g.id].process.active()) || options_.smoke_view == "running";
   auto job = download::base_job(downloads_->snapshot(), g.id);
@@ -1190,8 +1223,15 @@ void App::draw_game_page() {
       draw_tools();
       if (update) {
         gap(8);
-        if (button("Update", icons::update, Tone::secondary, {inner, s(42)}, session_ && !options_.offline && !downloading))
-          action([&] { install(g); });
+        if (button("Update", icons::update, Tone::secondary, {inner, s(42)},
+                   !options_.offline && !downloading &&
+                       (source_update || session_.has_value())))
+          action([&] {
+            if (source_update)
+              install_vr_source(local->plan.package);
+            else
+              install(g);
+          });
       }
     } else if (downloading) {
       download_progress(*job, inner);

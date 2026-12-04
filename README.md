@@ -58,7 +58,14 @@ can point to a 7-Zip executable if it is not installed in a standard location.
 The catalog is sorted by its Downloads popularity field. Selected games are
 queued as imports and installed into the configured games folder. The catalog
 refresh shows rclone transfer progress; game downloads use the first 90% for
-the archive and the final 10% for importing into the library.
+the archive and the final 10% for importing into the library. vrSrc installs
+record their release hash in the game manifest. Once the catalog has been
+refreshed, newer releases appear as library updates and can be installed from
+the library or the game's catalog page; the page also offers reinstall.
+Installations created before release tracking are not automatically attributed
+to vrSrc; reinstall them from the catalog page to enable future update checks.
+When rclone is available, Lazer refreshes the vrSrc catalog in the background
+at startup so update checks don't require opening the catalog page first.
 
 ### Games from somewhere else
 

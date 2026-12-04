@@ -6,6 +6,7 @@
 #include "common/library/import.h"
 #include "common/download/asset_files.h"
 #include "common/file_ops.h"
+#include "common/rclone.h"
 #include "common/saves_migration.h"
 #include "hle/ovrplatform/broker.h"
 #include "common/log.h"
@@ -456,9 +457,15 @@ SDL_Texture *App::discord_logo(int pixels) {
 }
 void App::tick() {
   Core::tick();
+  if (options_.interactive() && !options_.offline && Rclone::installed())
+    vr_source_view_->sync_on_startup();
   take_import_picks();
   textures_->drain();
-  vr_source_view_->drain([this](std::string_view id) { on_art_changed(id); });
+  vr_source_view_->drain(
+      [this](std::string_view id) { on_art_changed(id); },
+      [this](const std::vector<vr_source::Game>& games) {
+        set_vr_source_catalog(games);
+      });
 }
 void App::choose_import(bool folder) {
   // Portal (or zenity) dialogs answer on another thread; picks queue up for

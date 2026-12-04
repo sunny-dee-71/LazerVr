@@ -89,6 +89,7 @@ void VrSourceView::refresh() {
       return [this, catalog = std::move(catalog)]() mutable {
         games_ = std::move(catalog.games);
         filtered_sort_ = -1;
+        catalog_changed_ = true;
         loading_ = false;
         progress_.store(1);
         error_.clear();
@@ -109,19 +110,32 @@ void VrSourceView::refresh() {
   });
 }
 
+void VrSourceView::sync_on_startup() {
+  if (!requested_)
+    refresh();
+}
+
 void VrSourceView::drain(
-    const std::function<void(std::string_view)>& art_changed) {
+    const std::function<void(std::string_view)>& art_changed,
+    const std::function<void(const std::vector<vr_source::Game>&)>&
+        catalog_changed) {
   worker_.drain();
   auto fresh = std::move(fresh_art_);
   fresh_art_.clear();
   if (art_changed)
     for (const auto& id : fresh)
       art_changed(id);
+  if (catalog_changed_ && catalog_changed) {
+    catalog_changed(games_);
+    catalog_changed_ = false;
+  }
 }
 
 void VrSourceView::draw(
     TextureCache& textures,
-    const std::function<void(const vr_source::Game&)>& download) {
+    const std::function<void(const vr_source::Game&)>& download,
+    const std::function<VrSourceInstallStatus(const vr_source::Game&)>&
+        install_status) {
   using namespace ui;
   if (!requested_)
     refresh();
@@ -276,6 +290,8 @@ void VrSourceView::draw(
     ImGui::CloseCurrentPopup();
   } else {
     const auto& g = *selected;
+    const auto status = install_status ? install_status(g)
+                                       : VrSourceInstallStatus{};
     const float left_w = s(320), col_gap = s(24), right_w = s(360);
     const float art_h2 = std::round(left_w * 9 / 16);
     const ImVec2 top = ImGui::GetCursorScreenPos();
@@ -284,10 +300,21 @@ void VrSourceView::draw(
     ImGui::BeginGroup();
     draw_art(textures, g.package, {left_w, art_h2}, s(12));
     gap(12);
-    if (button("Download", icons::download, Tone::primary,
-               {left_w, s(44)})) {
+    const char* action_label =
+        status.busy ? "Already queued"
+        : status.update_available ? "Update"
+        : status.installed ? "Reinstall"
+                           : "Install";
+    if (button(action_label, status.update_available ? icons::update : icons::download,
+               Tone::primary, {left_w, s(44)},
+               !status.busy && !status.running)) {
       download(g);
       ImGui::CloseCurrentPopup();
+    }
+    if (status.running) {
+      gap(6);
+      text(fonts().regular, kSmall, color::warning,
+           "Close the game before updating or reinstalling.", false);
     }
     ImGui::EndGroup();
 
@@ -308,6 +335,22 @@ void VrSourceView::draw(
     row("Release", g.release);
     row("Package", g.package);
     row("Downloads", std::format("{:.2f}", g.downloads));
+    if (status.installed) {
+      row("Installed version",
+          status.version.empty() ? std::string("Installed") : status.version);
+      if (status.update_available)
+        text(fonts().regular, kSmall, color::accent_text,
+             "A newer vrSrc release is available.", false);
+      else if (status.busy)
+        text(fonts().regular, kSmall, color::text2,
+             "This game already has a queued download.", false);
+      else if (!status.tracked)
+        text(fonts().regular, kSmall, color::text3,
+             "Reinstall from vrSrc to track future updates.", false);
+      else if (!status.version.empty())
+        text(fonts().regular, kSmall, color::text3,
+             "No newer vrSrc release is listed.", false);
+    }
     ImGui::EndGroup();
 
     // Close button, top right of the modal.

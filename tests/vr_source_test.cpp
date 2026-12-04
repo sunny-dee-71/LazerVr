@@ -89,3 +89,19 @@ TEST_CASE("vrSrc thumbnails replace stale cached artwork and skip identical file
   CHECK(venture::launcher::vr_source::cache_thumbnail(source, destination));
   CHECK(venture::paths::read(destination) == "same-size");
 }
+
+TEST_CASE("vrSrc release hashes persist in installation plans") {
+  venture::meta::Plan plan;
+  plan.app_id = "com.example.game";
+  plan.package = "com.example.game";
+  plan.version = "1.0";
+  plan.version_code = "1";
+  plan.local = true;
+  plan.vr_source_hash = "0123456789abcdef0123456789abcdef";
+  plan.files.push_back({{}, "com.example.game.apk", {}, "apk", 1});
+
+  const auto parsed = venture::meta::parse_plan(plan.json());
+  CHECK(parsed.vr_source_hash == plan.vr_source_hash);
+  plan.vr_source_hash = "not-a-release-hash";
+  CHECK_THROWS(venture::meta::parse_plan(plan.json()));
+}

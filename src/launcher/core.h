@@ -28,6 +28,9 @@ namespace venture::import {
 class Source;
 }
 namespace venture::launcher {
+namespace vr_source {
+struct Game;
+}
 // The message shown for the exception being handled.
 std::string exception_text();
 struct AccountView {
@@ -353,11 +356,17 @@ protected:
   std::vector<meta::Game> visible_games() const;
   // Meta lists a newer build than the installed one (needs the game's details).
   bool update_available(std::string_view id) const;
+  void set_vr_source_catalog(const std::vector<vr_source::Game>& games);
+  void install_vr_source(std::string_view package);
 
   // Whether this process keeps the persistent download queue (see start()).
   bool owns_download_queue() const { return queue_lock_ != nullptr; }
 
 private:
+  struct VrSourceRelease {
+    std::string name, hash;
+  };
+  std::map<std::string, VrSourceRelease> vr_source_catalog_;
   bool started_ = false, stopped_ = false;
   std::unique_ptr<FileLock> queue_lock_;
 };

@@ -965,6 +965,8 @@ uint64_t Manager::run_import(Entry &e, meta::Store *store, std::stop_token stop)
   }
   auto imported = catalog ? import::plan(*catalog, *source)
                           : import::local_plan(*source, digits(app_id, 5) ? app_id : "");
+  if (vr_source)
+    imported.plan.vr_source_hash = std::string(spec.substr(6));
   auto &plan = imported.plan;
   const auto dir = paths::game_dir(root, plan.package, plan.version_code);
   fs::create_directories(dir);
