@@ -106,6 +106,20 @@ python3 tools/bootstrap.py --jdk             # pinned CMake, Ninja and JDK into 
 .deps/cmake/bin/cmake --build --preset linux-release
 ```
 
+### Build release files (Windows + Linux)
+
+On Windows, run `build.ps1` and choose **[A] Build all release files**. It builds
+the Windows ZIP/setup installer, then uses WSL 2 with Ubuntu 22.04 for the
+Linux release and packages. On first use, WSL may require administrator
+approval, a reboot, and Ubuntu's initial username setup. The script installs
+the Linux build/package prerequisites in Ubuntu.
+
+The combined files are collected in `dist/release-upload` (with AUR metadata
+in its `aur` subfolder). Linux sources and caches are kept in WSL's Linux
+filesystem for reliable builds; only the completed Linux packages are copied
+back into the Windows checkout. Copy the combined folder's contents to the
+release assets.
+
 ## License
 
 Lazer is licensed under GPL-3.0-or-later: see [LICENSE](LICENSE).

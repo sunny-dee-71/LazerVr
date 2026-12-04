@@ -166,6 +166,132 @@ function Invoke-Package {
     if ($state.Open) { Open-Folder (Join-Path $PSScriptRoot 'dist') }
 }
 
+function Get-WslDistros([string]$WslExe) {
+    $output = & $WslExe --list --quiet 2>$null
+    if ($LASTEXITCODE -ne 0) { return @() }
+    return @($output | ForEach-Object { ($_ -replace "`0", '').Trim() } | Where-Object { $_ })
+}
+
+function Invoke-WslLinuxRelease {
+    $wsl = Get-Command wsl.exe -ErrorAction SilentlyContinue
+    if (-not $wsl) { throw "WSL was not found. Enable WSL, then select All releases again." }
+    $wslExe = $wsl.Source
+    $distro = 'Ubuntu-22.04'
+
+    if ((Get-WslDistros $wslExe) -notcontains $distro) {
+        Write-Host "Installing WSL Ubuntu 22.04. WSL may ask for administrator approval or a reboot." -ForegroundColor Cyan
+        & $wslExe --set-default-version 2
+        if ($LASTEXITCODE -ne 0) { throw "Could not set WSL 2 as the default. Enable/update WSL, then retry." }
+        & $wslExe --install --distribution $distro
+        if ($LASTEXITCODE -ne 0) { throw "WSL could not install Ubuntu 22.04. Resolve the WSL prompt or reboot, then retry." }
+        if ((Get-WslDistros $wslExe) -notcontains $distro) {
+            throw "Ubuntu 22.04 is not ready yet. Reboot if WSL requested it, then select All releases again."
+        }
+    }
+
+    $details = ((& $wslExe --list --verbose 2>$null) -join "`n") -replace "`0", ''
+    $distroLine = ($details -split "`r?`n" | Where-Object { $_ -match [regex]::Escape($distro) } | Select-Object -First 1)
+    if (-not $distroLine) { throw "Could not determine the WSL version for $distro." }
+    if ($distroLine -notmatch '\s2\s*$') {
+        Write-Host "Converting $distro to WSL 2..." -ForegroundColor Cyan
+        Run $wslExe @('--set-version', $distro, '2')
+    }
+
+    $uidOutput = & $wslExe --distribution $distro --exec id -u 2>$null
+    $uid = (($uidOutput -join '') -replace "`0", '').Trim()
+    if ($LASTEXITCODE -ne 0 -or -not $uid -or $uid -eq '0') {
+        Write-Host "Complete Ubuntu's first-run setup and create a normal Linux user." -ForegroundColor Yellow
+        & $wslExe --distribution $distro
+        if ($LASTEXITCODE -ne 0) { throw "Ubuntu first-run setup did not complete." }
+        $uidOutput = & $wslExe --distribution $distro --exec id -u 2>$null
+        $uid = (($uidOutput -join '') -replace "`0", '').Trim()
+        if ($LASTEXITCODE -ne 0 -or -not $uid -or $uid -eq '0') {
+            throw "Ubuntu needs a non-root default user. Complete its first-run setup, then retry."
+        }
+    }
+
+    $linuxRootOutput = & $wslExe --distribution $distro --exec wslpath -a $PSScriptRoot
+    if ($LASTEXITCODE -ne 0) { throw "Could not translate the repository path for WSL." }
+    $linuxRoot = (($linuxRootOutput -join '') -replace "`0", '').Trim()
+    $quotedRoot = $linuxRoot.Replace("'", "'\''")
+    $command = "cd -- '$quotedRoot' && bash tools/build_linux_release_wsl.sh '$quotedRoot'"
+    Write-Host "Building Linux release in $distro..." -ForegroundColor Cyan
+    & $wslExe --distribution $distro --exec bash -lc $command
+    if ($LASTEXITCODE -ne 0) { throw "The Ubuntu 22.04 Linux release build failed." }
+}
+
+function Publish-ReleaseUpload {
+    $dist = Join-Path $PSScriptRoot 'dist'
+    $linuxPackages = Join-Path $dist 'packages-wsl'
+    $windowsFiles = @(
+        (Join-Path $dist 'Lazer-windows64.zip'),
+        (Join-Path $dist 'Lazer-windows64-setup.exe')
+    )
+    foreach ($path in $windowsFiles) {
+        if (-not (Test-Path -LiteralPath $path -PathType Leaf)) {
+            throw "Expected Windows release file was not created: $path"
+        }
+    }
+
+    $linuxFiles = @(Get-ChildItem -LiteralPath $linuxPackages -File |
+        Where-Object { $_.Name -match '^Lazer-.*-linux-x86_64\.(tar\.gz|deb|rpm|AppImage|flatpak)$' })
+    foreach ($format in @('tar\.gz$', '\.deb$', '\.rpm$', '\.AppImage$', '\.flatpak$')) {
+        if (-not ($linuxFiles | Where-Object { $_.Name -match $format })) {
+            throw "Linux packaging did not produce the expected format: $format"
+        }
+    }
+    $linuxChecksums = Join-Path $linuxPackages 'SHA256SUMS-linux.txt'
+    $aurSource = Join-Path $linuxPackages 'aur'
+    if (-not (Test-Path -LiteralPath $linuxChecksums -PathType Leaf) -or
+        -not (Test-Path -LiteralPath (Join-Path $aurSource 'PKGBUILD') -PathType Leaf)) {
+        throw "Linux packaging did not produce its checksums and AUR metadata."
+    }
+
+    $staging = Join-Path $dist ('.release-upload-' + [Guid]::NewGuid().ToString('N'))
+    $releaseFolder = Join-Path $dist 'release-upload'
+    $backup = $null
+    New-Item -ItemType Directory -Path $staging | Out-Null
+    try {
+        foreach ($path in $windowsFiles + @($linuxFiles.FullName) + @($linuxChecksums)) {
+            Copy-Item -LiteralPath $path -Destination $staging
+        }
+        $aurTarget = Join-Path $staging 'aur'
+        New-Item -ItemType Directory -Path $aurTarget | Out-Null
+        Get-ChildItem -LiteralPath $aurSource -Force | Copy-Item -Destination $aurTarget -Recurse -Force
+
+        $hashLines = @(Get-ChildItem -LiteralPath $staging -File -Recurse |
+            Sort-Object FullName | ForEach-Object {
+                $relative = $_.FullName.Substring($staging.Length).TrimStart('\').Replace('\', '/')
+                '{0}  {1}' -f (Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant(), $relative
+            })
+        [IO.File]::WriteAllLines((Join-Path $staging 'SHA256SUMS.txt'), [string[]]$hashLines, [Text.Encoding]::ASCII)
+
+        if (Test-Path -LiteralPath $releaseFolder) {
+            $backup = Join-Path $dist ('release-upload.previous-' + [Guid]::NewGuid().ToString('N'))
+            Move-Item -LiteralPath $releaseFolder -Destination $backup
+        }
+        Move-Item -LiteralPath $staging -Destination $releaseFolder
+    }
+    catch {
+        if ($backup -and (Test-Path -LiteralPath $backup) -and -not (Test-Path -LiteralPath $releaseFolder)) {
+            Move-Item -LiteralPath $backup -Destination $releaseFolder
+        }
+        if (Test-Path -LiteralPath $staging) { Remove-Item -LiteralPath $staging -Recurse -Force }
+        throw
+    }
+
+    if ($backup) { Write-Host "Previous upload folder preserved at $backup" -ForegroundColor Yellow }
+    Write-Host "All release files are in: $releaseFolder" -ForegroundColor Green
+    if ($state.Open) { Open-Folder $releaseFolder }
+}
+
+function Invoke-AllReleases {
+    Invoke-Package
+    Invoke-WslLinuxRelease
+    Publish-ReleaseUpload
+}
+
+
 function Show-Menu([string[]]$Presets) {
     Clear-Host
     Write-Host "================ Lazer build ================" -ForegroundColor Cyan
@@ -184,6 +310,7 @@ function Show-Menu([string[]]$Presets) {
     Write-Host ""
     Write-Host " Tools" -ForegroundColor Yellow
     if ($onWindows) { Write-Host "   [P] Create Windows release package (ZIP + setup EXE)" }
+    if ($onWindows) { Write-Host "   [A] Build all release files (Windows + Linux via WSL)" }
     Write-Host "   [B] Run bootstrap"
     Write-Host "   [F] Open a build folder"
     Write-Host "   [Q] Quit"
@@ -221,6 +348,7 @@ while ($true) {
         elseif ($choice -match '^[Oo]$') { $state.Open = -not $state.Open; continue }
         elseif ($choice -match '^[Gg]$' -and $onWindows) { $state.FixGpg = -not $state.FixGpg; continue }
         elseif ($choice -match '^[Pp]$' -and $onWindows) { Invoke-Package }
+        elseif ($choice -match '^[Aa]$' -and $onWindows) { Invoke-AllReleases }
         elseif ($choice -match '^[Bb]$') { Invoke-Bootstrap }
         elseif ($choice -match '^[Ff]$') {
             for ($i = 0; $i -lt $presets.Count; $i++) {
