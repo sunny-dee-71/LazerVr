@@ -21,6 +21,7 @@
 #include <unordered_map>
 
 #include "breadcrumb_streams.h"
+#include "always_visible_shader.h"
 #include "common/log.h"
 #include "internal.h"
 #include "vulkan.h"
@@ -340,10 +341,12 @@ VkResult VKAPI_CALL create_shader(VkDevice d, const VkShaderModuleCreateInfo* i,
   auto r =
       next<PFN_vkCreateShaderModule, "vkCreateShaderModule">(d)(d, i, a, out);
   if (r == VK_SUCCESS) {
-    std::lock_guard lock(mutex);
-    shaders[*out] = hash(*i);
-    write_capture(std::format("shader-{:016x}.spv", shaders[*out]), i->pCode,
-                  i->codeSize);
+    const auto module_hash = hash(*i);
+    {
+      std::lock_guard lock(mutex);
+      shaders[*out] = module_hash;
+    }
+    write_capture(std::format("shader-{:016x}.spv", module_hash), i->pCode, i->codeSize);
   }
   return r;
 }
@@ -367,8 +370,10 @@ VkResult VKAPI_CALL create_graphics(VkDevice d, VkPipelineCache cache,
                                     const VkGraphicsPipelineCreateInfo* info,
                                     const VkAllocationCallbacks* a,
                                     VkPipeline* out) {
+  AlwaysVisibleShaderPipelines always_visible(n, info);
   auto r = next<PFN_vkCreateGraphicsPipelines, "vkCreateGraphicsPipelines">(d)(
-      d, cache, n, info, a, out);
+      d, cache, n, always_visible.data(info), a, out);
+  if (!prepared_devices.load(std::memory_order_relaxed)) return r;
   std::lock_guard lock(mutex);
   for (std::uint32_t i = 0; i < n; ++i)
     if (out[i]) {
@@ -968,9 +973,12 @@ void report_breadcrumbs(VkDevice d, VkQueue queue) {
   }
 }
 PFN_vkVoidFunction breadcrumb_proc(std::string_view name) {
-  if (!prepared_devices.load(std::memory_order_relaxed)) return nullptr;
 #define FN(n, f) \
   if (name == #n) return reinterpret_cast<PFN_vkVoidFunction>(f)
+  if (!prepared_devices.load(std::memory_order_relaxed)) {
+    FN(vkCreateGraphicsPipelines, create_graphics);
+    return nullptr;
+  }
   FN(vkBeginCommandBuffer, begin);
   FN(vkCmdExecuteCommands, execute_commands);
   FN(vkCmdBindPipeline, bind_pipeline);
