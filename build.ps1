@@ -110,7 +110,7 @@ function Invoke-Build([string]$Preset) {
     if ($isDebug) {
         Write-Host "Debug preset detected - building without tests." -ForegroundColor Yellow
 
-        Run $cmake @('--build', '--preset', $Preset, '--target', 'venture')
+        Run $cmake @('--build', '--preset', $Preset, '--target', 'venture', 'venture-runtime')
     }
     else {
         Run $cmake @('--build', '--preset', $Preset)
