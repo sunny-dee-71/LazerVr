@@ -1,5 +1,6 @@
 #pragma once
 #include "common/controls.h"
+#include "common/mods.h"
 #include "common/meta/store.h"
 #include "common/meta/accounts.h"
 #include "common/library/display.h"
@@ -186,6 +187,8 @@ struct Settings {
   // own, by app id (its Settings tab); a game's empty choices follow the global ones.
   DisplaySettings display;
   std::map<std::string, DisplaySettings> game_display;
+  // DLL-MODS: persisted per-game mod and module state.
+  mods::SavedGameMods game_mods;
   bool runtime_override() const;
   // `games` first, then the other library folders.
   std::vector<fs::path> roots() const;

@@ -3,6 +3,9 @@
 #include "launcher/i18n/i18n.h"
 #include "launcher/vr_source.h"
 #include "launcher/ui/vr_source_view.h"
+// MODULES-TAB: feature-specific UI and window lifecycle.
+#include "launcher/ui/modules/modules_tab.h"
+#include "launcher/ui/modules/modules_window.h"
 #include "common/library/import.h"
 #include "common/download/asset_files.h"
 #include "common/file_ops.h"
@@ -138,6 +141,10 @@ App::App(Options options) : Core(std::move(options)) {
   io.ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard;
   io.IniFilename = nullptr;
   ui::load_fonts();
+  // MODULES-TAB: add the readout font before the shared atlas is built.
+  modules_tab_ = std::make_unique<ui::modules::ModulesTab>();
+  modules_tab_->load_fonts();
+  modules_window_ = std::make_unique<ui::modules::ModulesWindow>();
   theme();
   ImGui_ImplSDL3_InitForSDLRenderer(window_, renderer_);
   ImGui_ImplSDLRenderer3_Init(renderer_);
@@ -224,6 +231,8 @@ App::App(Options options) : Core(std::move(options)) {
 App::~App() {
   rclone_setup_.stop();
   vr_source_view_.reset();
+  // MODULES-TAB: close the secondary SDL resources before shutdown.
+  close_modules_window();
   shutdown();
   textures_.reset();
   for (auto &[pixels, texture] : logos_)
@@ -602,9 +611,13 @@ int App::run() {
     auto frame = SDL_GetTicks();
     SDL_Event event{};
     auto process = [&](SDL_Event &e) {
-      // Pointer positions from window coordinates to pixels, ImGui's coordinates.
-      SDL_ConvertEventToRenderCoordinates(renderer_, &e);
-      ImGui_ImplSDL3_ProcessEvent(&e);
+      SDL_Window* event_window = SDL_GetWindowFromEvent(&e);
+      // MODULES-TAB: route native-window events through its own ImGui context.
+      const bool modules_event = modules_window_->process_event(e);
+      if (!modules_event) {
+        SDL_ConvertEventToRenderCoordinates(renderer_, &e);
+        ImGui_ImplSDL3_ProcessEvent(&e);
+      }
       if (e.type == SDL_EVENT_QUIT ||
           (e.type == SDL_EVENT_WINDOW_CLOSE_REQUESTED &&
            e.window.windowID == SDL_GetWindowID(window_))) {
@@ -617,7 +630,8 @@ int App::run() {
       // A dropped APK, folder or archive opens the import page with it.
       if (e.type == SDL_EVENT_DROP_FILE && e.drop.data)
         scan_local(paths::from_utf8(e.drop.data));
-      if (e.type == SDL_EVENT_WINDOW_DISPLAY_SCALE_CHANGED) {
+      if (e.type == SDL_EVENT_WINDOW_DISPLAY_SCALE_CHANGED &&
+          event_window == window_) {
         scale_ = ui_scale(window_) * float(settings_.interface_size) / 100;
         theme();
       }
@@ -630,6 +644,8 @@ int App::run() {
       process(event);
     while (SDL_PollEvent(&event))
       process(event);
+    // MODULES-TAB: defer secondary-window destruction until event processing ends.
+    if (modules_window_->take_close_request()) close_modules_window();
     tick();
     if (options_.launch_requested) {
       if (!direct_started_ && !scanning_) {
@@ -757,6 +773,8 @@ int App::run() {
         action([&] { save_screenshot(renderer_, options_.screenshot); });
       quit_ = true;
     }
+    // MODULES-TAB: render before the main VSync present to keep frame pacing stable.
+    render_modules_window();
     SDL_RenderPresent(renderer_);
     auto elapsed = SDL_GetTicks() - frame;
     if (elapsed < 17)

@@ -5,6 +5,8 @@ add_library(venture_common STATIC
   log.cpp
   paths.cpp
   saves_migration.cpp
+  # DLL-MODS: hook
+  mods.cpp
   process.cpp
   rclone.cpp
   steam.cpp

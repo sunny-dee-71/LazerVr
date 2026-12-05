@@ -13,6 +13,13 @@
 #include "common/controls.h"
 #include <map>
 #include <memory>
+
+// MODULES-TAB: forward declarations for isolated UI components.
+namespace venture::launcher::ui::modules {
+class ModulesTab;
+class ModulesWindow;
+}
+
 namespace venture::launcher {
 class VrSourceView;
 // Controls: which host controller input each Quest input reaches, for one controller
@@ -46,6 +53,9 @@ private:
   void tick() override;
   SDL_Window *window_ = nullptr;
   SDL_Renderer *renderer_ = nullptr;
+  // MODULES-TAB: app-owned feature components.
+  std::unique_ptr<ui::modules::ModulesTab> modules_tab_;
+  std::unique_ptr<ui::modules::ModulesWindow> modules_window_;
   uint32_t wake_event_ = 0;
   std::unique_ptr<TextureCache> textures_;
   std::unique_ptr<VrSourceView> vr_source_view_;
@@ -195,7 +205,14 @@ private:
   };
   std::map<std::string, ModsSummary> mods_;
   const ModsSummary &mods_summary(const std::string &package, const fs::path &install);
-  void draw_mods(const fs::path &install, const std::string &package, float width);
+  // MODULES-TAB: Mods page hook; app_id supplies live-run state to the feature.
+  void draw_mods(const fs::path &install, const std::string &app_id,
+                 const std::string &package, float width);
+  // MODULES-TAB: lifecycle hooks for the separate module window.
+  bool open_modules_window(const fs::path& install, const std::string& app_id,
+                           const std::string& package);
+  void close_modules_window();
+  void render_modules_window();
   void take_import_picks();
   void draw_import();
   void draw_import_items(ImportScan &scan, bool device, float width);

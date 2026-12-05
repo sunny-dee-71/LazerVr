@@ -22,6 +22,11 @@ add_executable(venture WIN32 main.cpp app.cpp rclone_setup.cpp ui/style.cpp ui/v
   assets/controller_art.cpp
   assets/render_model.cpp)
 set_target_properties(venture PROPERTIES OUTPUT_NAME lazer)
+# MODULES-TAB: compile the isolated Modules page and pop-out window.
+target_sources(venture PRIVATE
+  ui/modules/modules_app.cpp
+  ui/modules/modules_tab.cpp
+  ui/modules/modules_window.cpp)
 # The logos ship inside the executable; assets/venture.svg, assets/steam.svg and
 # assets/discord.svg are their only sources.
 file(READ ${CMAKE_CURRENT_SOURCE_DIR}/assets/venture.svg VENTURE_LOGO_SVG)

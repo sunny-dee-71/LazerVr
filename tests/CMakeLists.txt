@@ -23,6 +23,8 @@ add_executable(venture_tests
   launcher_accounts_test.cpp
   versions_test.cpp
   launcher_settings_test.cpp
+  # DLL-MODS: hook
+  mods_test.cpp
   launcher_text_test.cpp
 
   ${PROJECT_SOURCE_DIR}/src/launcher/ui/rich_text_parse.cpp
@@ -132,7 +134,8 @@ target_sources(venture_tests PRIVATE runtime/loader_lifecycle_test.cpp)
 # Every source partition runs once; supervisor deadlines overlap in isolated roots.
 set(venture_test_partitions venture_tests)
 set(venture_test_split_filters)
-foreach(source core_restart core_thread_failure core_heap_exec jit_cache vulkan vulkan_texture vulkan_fastpath)
+# DLL-MODS: hook
+foreach(source core_restart core_thread_failure core_heap_exec jit_cache vulkan vulkan_texture vulkan_fastpath mods)
   set(filter "*${source}_test.cpp")
   add_test(NAME venture_tests_${source} COMMAND venture_tests "--source-file=${filter}" --duration=true)
   list(APPEND venture_test_partitions venture_tests_${source})

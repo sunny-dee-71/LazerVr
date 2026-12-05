@@ -74,9 +74,10 @@ inline constexpr char32_t library = 0xE8F1, download = 0xE896, settings = 0xE713
 void set_scale(float scale);
 float scale();
 inline float s(float v) { return v * scale(); }
-// Smoothly approaches `target` (critically damped-ish), keyed by ImGui id.
+// Smoothly approaches `target` (critically damped-ish), keyed by context and ImGui id.
 float anim(ImGuiID id, float target, float speed = 16.f);
 float anim(const char* key, float target, float speed = 16.f);
+void forget_context_animations(ImGuiContext* context);
 
 void apply_style();
 

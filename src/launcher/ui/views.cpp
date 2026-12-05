@@ -1270,11 +1270,10 @@ void App::draw_game_page() {
         text(fonts().regular, kSmall, color::text3, "Sign in to Meta to install this game.", false);
       }
     }
-    // The owning account (when it is not simply the active one) and the mods
-    // folder, at the bottom of a card as tall as the cover beside it.
+    // The owning account, when it is not simply the active one.
     bool owner_row = local || owners.size() > 1 || (!owners.empty() && !active_owns);
     const float bottom = card_top + media_h - s(24);
-    if (owner_row || tools) {
+    if (owner_row) {
       auto* storage = ImGui::GetStateStorage();
       const ImGuiID rows_id = ImGui::GetID("info-rows");
       const float rows_h = storage->GetFloat(rows_id, 0);
@@ -1291,10 +1290,6 @@ void App::draw_game_page() {
       if (owner_row) {
         divider();
         draw_owner(g, local != nullptr, imported, control_w);
-      }
-      if (tools) {
-        divider();
-        draw_mods(partial->directory, partial->plan.package, control_w);
       }
       ImGui::EndGroup();
       // The rows round their own positions, so their height can differ by a pixel
@@ -1437,6 +1432,8 @@ void App::draw_game_page() {
   if (has_settings) {
     tab_items.push_back("Controls");
     tab_items.push_back("Settings");
+    // MODULES-TAB: register the isolated Mods page.
+    tab_items.push_back("Mods");
   }
   // --smoke-view game-controls* and game-settings* keep those tabs open for
   // screenshots (by name: the Add-ons tab can come and go while it is checked).
@@ -1463,6 +1460,10 @@ void App::draw_game_page() {
     draw_game_controls(g, std::min(body_w, s(1180)));
   else if (tab == "Settings")
     draw_game_settings(g, std::min(body_w, s(kPageWidth)));
+  // MODULES-TAB: route the page to the feature-folder implementation.
+  else if (tab == "Mods" && partial)
+    draw_mods(partial->directory, g.id, partial->plan.package,
+              std::min(body_w, s(kPageWidth)));
   else if (game_tab_ == 1 && has_addons)
     draw_addons(g, std::min(body_w, s(980)));
   else
@@ -1473,7 +1474,7 @@ void App::draw_game_page() {
 
 const App::ModsSummary& App::mods_summary(const std::string& package, const fs::path& install) {
   auto& m = mods_[package];
-  const double now = ImGui::GetTime();
+  const double now = static_cast<double>(SDL_GetTicks()) / 1000.0;
   if (m.checked >= 0 && now - m.checked < 2) return m;
   m = {.checked = now};
   std::error_code ec;
@@ -1489,34 +1490,6 @@ const App::ModsSummary& App::mods_summary(const std::string& package, const fs::
     }
   }
   return m;
-}
-
-// The mods folder on the game page: its same-named files replace the installed
-// expansion files at launch. A status shows what is in use or ignored.
-void App::draw_mods(const fs::path& install, const std::string& package, float bw) {
-  const auto& m = mods_summary(package, install);
-  std::string status;
-  if (m.active) status = std::format("{} in use", m.active);
-  if (m.unused) status += std::format("{}{} unused", status.empty() ? "" : "  \xC2\xB7  ", m.unused);
-  const ImU32 tone = m.unused ? color::warning : color::positive;
-  const auto tip = (m.active == 1 ? "In use: " + m.name + "\n\n" : std::string()) +
-                   "Files here replace the game's OBB files of the same name, for example main.<version>." + package +
-                   ".obb. Files under any other name are unused. Delete a file to go back to the original.";
-  float sw = status.empty() ? 0 : std::round(measure(fonts().regular, kSmall, status).x + s(14));
-  setting_row("Mods", tip, sw + bw, s(38), [&] {
-    ImVec2 p = ImGui::GetCursorScreenPos();
-    if (sw)
-      draw_text(ImGui::GetWindowDrawList(), fonts().regular, kSmall,
-                {p.x, text_y(fonts().regular, kSmall, p.y, s(38))}, tone, status);
-    ImGui::SetCursorScreenPos({p.x + sw, p.y});
-    if (button("Open folder##mods", icons::folder, Tone::secondary, {bw, s(38)}))
-      action([&] {
-        auto folder = mods_dir(data_, package);
-        fs::create_directories(folder);
-        open_folder(folder);
-        mods_.erase(package);
-      });
-  });
 }
 
 // Description plus the store's "Additional details" list.
@@ -1536,6 +1509,8 @@ void App::draw_about(const meta::Game& g, float width) {
   gap(10);
   std::vector<std::pair<std::string, std::string>> rows;
   if (!g.publisher.empty()) rows.emplace_back("Publisher", g.publisher);
+  const std::string& package = local && !local->plan.package.empty() ? local->plan.package : g.package;
+  if (!package.empty()) rows.emplace_back("Package name", package);
   if (local) {
     rows.emplace_back("Installed version", local->plan.version.empty() ? "Unknown" : local->plan.version);
     rows.emplace_back("Size on disk", bytes(local->bytes));
@@ -5312,3 +5287,6 @@ void App::draw_controls_editor(ControlsEdit& e, const ControlsEdit* base, float 
 }
 
 }  // namespace venture::launcher
+
+// MODULES-TAB: keep the Mods page implementation in its feature folder.
+#include "launcher/ui/modules/mods_page.inl"
